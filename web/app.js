@@ -1,36 +1,44 @@
-// Oberfläche der geteilten Einkaufsliste.
+// Oberfläche der geteilten Einkaufsliste (GitHub Pages + Supabase).
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
+import { parseShoppingText, nameKey as key } from "./parser.js";
 
 const $ = (sel) => document.querySelector(sel);
+const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+const db = configured
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true },
+    })
+  : null;
+
 const state = {
   me: null,
   family: null,
-  aiAvailable: false,
   items: [],
   memory: [],
   stores: [],
   members: [],
   editingItem: null,
-  events: null,
+  channel: null,
 };
 
-// --- Server-Anfragen -----------------------------------------------------------
-async function api(path, { method = "GET", body } = {}) {
-  const res = await fetch(`/api${path}`, {
-    method,
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-    credentials: "same-origin",
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const error = new Error(data.error || "Da ist etwas schiefgelaufen.");
-    error.status = res.status;
-    throw error;
-  }
-  return data;
+// Fehlermeldungen von Supabase verständlich machen
+function message(error) {
+  const text = error?.message || String(error || "");
+  if (/Invalid login credentials/i.test(text)) return "E-Mail oder Passwort stimmt nicht.";
+  if (/Email not confirmed/i.test(text)) return "Bitte bestätige zuerst deine E-Mail (Link im Postfach).";
+  if (/already registered|already been registered/i.test(text)) return "Mit dieser E-Mail gibt es schon ein Konto.";
+  if (/Password should be at least/i.test(text)) return "Das Passwort braucht mindestens 6 Zeichen.";
+  if (/rate limit/i.test(text)) return "Zu viele Versuche. Bitte warte kurz.";
+  if (/Failed to fetch|NetworkError/i.test(text)) return "Keine Verbindung. Bist du online?";
+  return text || "Da ist etwas schiefgelaufen.";
 }
 
-const key = (s) => s.replace(/\s+/g, " ").trim().toLocaleLowerCase("de-AT");
+// Eine Datenbank-Funktion aufrufen (siehe supabase/schema.sql)
+async function rpc(name, args = {}) {
+  const { data, error } = await db.rpc(name, args);
+  if (error) throw new Error(message(error));
+  return data;
+}
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -46,55 +54,98 @@ function el(tag, props = {}, ...children) {
 
 // --- Ansichten -----------------------------------------------------------------
 function show(view) {
-  for (const id of ["view-auth", "view-family", "view-list"]) $(`#${id}`).hidden = id !== view;
+  for (const id of ["view-setup", "view-auth", "view-family", "view-list"]) $(`#${id}`).hidden = id !== view;
 }
 
 async function boot() {
-  try {
-    const me = await api("/me");
-    state.me = me.user;
-    state.family = me.family;
-    state.aiAvailable = me.aiAvailable;
-  } catch (error) {
-    if (error.status === 401) return show("view-auth");
-    toast("Server nicht erreichbar. Bitte später nochmal versuchen.");
+  if (!configured) return show("view-setup");
+  const { data: { session } } = await db.auth.getSession();
+  if (!session) {
+    stopEvents();
     return show("view-auth");
   }
-  if (!state.family) {
+  const { data: profile, error } = await db
+    .from("profiles").select("id, display_name, family_id").eq("id", session.user.id).single();
+  if (error || !profile) {
+    toast(message(error));
+    return show("view-auth");
+  }
+  state.me = { id: profile.id, displayName: profile.display_name };
+  if (!profile.family_id) {
     stopEvents();
+    state.family = null;
     return show("view-family");
   }
+  const { data: family } = await db
+    .from("families").select("id, name, join_code").eq("id", profile.family_id).single();
+  state.family = family ? { id: family.id, name: family.name, code: family.join_code } : null;
+  if (!state.family) return show("view-family");
   show("view-list");
   $("#family-name").textContent = state.family.name;
   await refresh();
   startEvents();
 }
 
+let refreshing = null;
+let refreshAgain = false;
 async function refresh() {
-  try {
-    const data = await api("/state");
-    Object.assign(state, data);
+  if (!db || !state.family) return;
+  if (refreshing) {
+    refreshAgain = true; // nach dem laufenden Laden nochmal
+    return refreshing;
+  }
+  refreshing = (async () => {
+    const fid = state.family.id;
+    const [items, memory, stores, members] = await Promise.all([
+      db.from("items").select("id, name, store, done, created_at, profiles(display_name)")
+        .eq("family_id", fid).order("done").order("id", { ascending: false }),
+      db.from("memory").select("id, name, use_count, last_store")
+        .eq("family_id", fid).order("use_count", { ascending: false }).order("name"),
+      db.from("stores").select("name").eq("family_id", fid).order("name"),
+      db.from("profiles").select("display_name").eq("family_id", fid).order("display_name"),
+    ]);
+    const failed = [items, memory, stores, members].find((r) => r.error);
+    if (failed) throw failed.error;
+    state.items = items.data.map((i) => ({ ...i, added_by: i.profiles?.display_name ?? null }));
+    state.memory = memory.data;
+    state.stores = stores.data.map((s) => s.name);
+    state.members = members.data.map((m) => m.display_name);
     renderList();
     renderSuggestions();
+  })();
+  try {
+    await refreshing;
   } catch (error) {
-    if (error.status === 401 || error.status === 403) boot();
+    toast(message(error));
+  } finally {
+    refreshing = null;
+  }
+  if (refreshAgain) {
+    refreshAgain = false;
+    await refresh();
   }
 }
 
 // Live-Aktualisierung: Wenn jemand anderer etwas ändert, laden wir neu.
+let refreshTimer = null;
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(refresh, 150);
+}
 function startEvents() {
   stopEvents();
-  const es = new EventSource("/api/events");
-  es.addEventListener("changed", () => refresh());
-  es.onerror = () => {
-    // Der Browser verbindet sich automatisch neu; danach einmal neu laden.
-    es.onopen = () => refresh();
-  };
-  state.events = es;
+  state.channel = db
+    .channel("einkaufsliste")
+    .on("postgres_changes", { event: "*", schema: "public", table: "items" }, scheduleRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "memory" }, scheduleRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, scheduleRefresh)
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") scheduleRefresh();
+    });
 }
 function stopEvents() {
-  state.events?.close();
-  state.events = null;
+  if (state.channel) db.removeChannel(state.channel);
+  state.channel = null;
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.family) refresh();
@@ -110,21 +161,49 @@ for (const tab of document.querySelectorAll("[data-auth-tab]")) {
     $("#auth-submit").textContent = authMode === "login" ? "Anmelden" : "Konto erstellen";
     $("#form-auth").password.autocomplete = authMode === "login" ? "current-password" : "new-password";
     $("#auth-error").textContent = "";
+    $("#auth-info").textContent = "";
   });
 }
 $("#form-auth").addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target;
   $("#auth-error").textContent = "";
+  $("#auth-info").textContent = "";
+  const button = $("#auth-submit");
+  button.disabled = true;
   try {
-    await api(authMode === "login" ? "/login" : "/register", {
-      method: "POST",
-      body: { username: f.username.value, password: f.password.value, displayName: f.displayName.value },
-    });
+    const email = f.email.value.trim();
+    const password = f.password.value;
+    if (authMode === "login") {
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } else {
+      const { data, error } = await db.auth.signUp({
+        email,
+        password,
+        options: {
+          data: { display_name: f.displayName.value.trim() },
+          emailRedirectTo: location.href.split("#")[0],
+        },
+      });
+      if (error) throw error;
+      if (!data.session) {
+        $("#auth-info").textContent =
+          "Fast geschafft! Wir haben dir eine E-Mail geschickt. Klick auf den Link darin und melde dich dann hier an.";
+        return;
+      }
+    }
     f.reset();
-    boot();
+    // Nach dem Klick auf den Bestätigungslink in der E-Mail automatisch weiter
+db?.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_IN" && !state.me) boot();
+});
+
+boot();
   } catch (error) {
-    $("#auth-error").textContent = error.message;
+    $("#auth-error").textContent = message(error);
+  } finally {
+    button.disabled = false;
   }
 });
 
@@ -133,10 +212,15 @@ $("#form-join").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("#family-error").textContent = "";
   try {
-    const res = await api("/families/join", { method: "POST", body: { code: e.target.code.value } });
+    const res = await rpc("join_family", { p_code: e.target.code.value });
     e.target.reset();
     toast(`Willkommen in ${res.name}!`);
-    boot();
+    // Nach dem Klick auf den Bestätigungslink in der E-Mail automatisch weiter
+db?.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_IN" && !state.me) boot();
+});
+
+boot();
   } catch (error) {
     $("#family-error").textContent = error.message;
   }
@@ -145,10 +229,15 @@ $("#form-create").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("#family-error").textContent = "";
   try {
-    const res = await api("/families", { method: "POST", body: { name: e.target.name.value } });
+    const res = await rpc("create_family", { p_name: e.target.name.value });
     e.target.reset();
     toast(`Familie erstellt. Euer Code: ${res.code}`, null, 8000);
-    boot();
+    // Nach dem Klick auf den Bestätigungslink in der E-Mail automatisch weiter
+db?.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_IN" && !state.me) boot();
+});
+
+boot();
   } catch (error) {
     $("#family-error").textContent = error.message;
   }
@@ -218,7 +307,7 @@ async function toggleDone(item) {
   item.done = !item.done; // sofort anzeigen
   renderList();
   try {
-    await api(`/items/${item.id}`, { method: "PATCH", body: { done: item.done } });
+    await rpc("set_item_done", { p_item_id: item.id, p_done: item.done });
   } catch (error) {
     toast(error.message);
     refresh();
@@ -226,7 +315,7 @@ async function toggleDone(item) {
 }
 
 $("#clear-done").addEventListener("click", async () => {
-  await api("/items/clear-done", { method: "POST" }).catch((e) => toast(e.message));
+  await rpc("clear_done").catch((e) => toast(e.message));
   refresh();
 });
 
@@ -281,16 +370,21 @@ $("#form-add").addEventListener("submit", (e) => {
 
 async function addItem(name) {
   try {
-    const added = await api("/items", { method: "POST", body: { name } });
+    const added = await rpc("add_item", { p_name: name, p_store: null });
+    if (added.status === "duplicate") {
+      toast(`${added.name} steht schon auf der Liste.`);
+      return;
+    }
     input.value = "";
     renderSuggestions();
     await refresh();
-    const item = state.items.find((i) => i.id === added.id);
+    const item = state.items.find((i) => String(i.id) === String(added.id));
     toast(`${added.name} hinzugefügt`, item ? { label: "Supermarkt wählen", run: () => openItem(item) } : null);
   } catch (error) {
     toast(error.message);
+  } finally {
+    input.focus();
   }
-  input.focus();
 }
 
 // --- Eintrag bearbeiten: Supermarkt -----------------------------------------
@@ -313,7 +407,7 @@ $("#form-item").addEventListener("submit", async (e) => {
   const item = state.editingItem;
   $("#dlg-item").close();
   try {
-    await api(`/items/${item.id}`, { method: "PATCH", body: { store: $("#item-store").value.trim() || null } });
+    await rpc("set_item_store", { p_item_id: item.id, p_store: $("#item-store").value.trim() || null });
     refresh();
   } catch (error) {
     toast(error.message);
@@ -339,10 +433,6 @@ function openVoice() {
       "Dieser Browser kann leider keine Sprache erkennen (am besten Chrome oder Safari verwenden). Du kannst den Satz aber hier eintippen.";
   } else {
     $("#voice-status").textContent = "Bitte sprich jetzt deine Einkaufsliste";
-  }
-  if (!state.aiAvailable) {
-    $("#voice-hint").textContent +=
-      " (Hinweis: Die KI ist noch nicht eingerichtet, es wird eine einfachere Erkennung verwendet.)";
   }
   $("#dlg-voice").showModal();
   if (SpeechRecognition) startRecording();
@@ -402,8 +492,7 @@ $("#voice-parse").addEventListener("click", async () => {
   button.disabled = true;
   button.textContent = "Moment …";
   try {
-    const res = await api("/voice", { method: "POST", body: { text } });
-    parsedItems = res.items;
+    parsedItems = await understand(text);
     renderVoiceResult();
   } catch (error) {
     $("#voice-error").textContent = error.message;
@@ -412,6 +501,24 @@ $("#voice-parse").addEventListener("click", async () => {
     button.textContent = "Verstehen";
   }
 });
+
+// Zuerst die KI fragen (Supabase-Funktion "parse-shopping"), sonst einfache Erkennung.
+let usedSimple = false;
+async function understand(text) {
+  usedSimple = false;
+  try {
+    const { data, error } = await db.functions.invoke("parse-shopping", { body: { text } });
+    if (!error && Array.isArray(data?.items)) {
+      return data.items
+        .map((i) => ({ name: String(i.name ?? "").trim(), store: i.store ? String(i.store).trim() : null }))
+        .filter((i) => i.name);
+    }
+  } catch {
+    // KI nicht erreichbar – weiter mit der einfachen Erkennung
+  }
+  usedSimple = true;
+  return parseShoppingText(text, state.stores);
+}
 
 function renderVoiceResult() {
   const box = $("#voice-result");
@@ -422,7 +529,13 @@ function renderVoiceResult() {
     return;
   }
   box.replaceChildren(
-    el("p", { class: "small muted" }, "Das habe ich verstanden – du kannst noch etwas ändern:"),
+    el(
+      "p",
+      { class: "small muted" },
+      usedSimple
+        ? "Das habe ich verstanden (einfache Erkennung, die KI ist gerade nicht verfügbar) – du kannst noch etwas ändern:"
+        : "Das habe ich verstanden – du kannst noch etwas ändern:",
+    ),
     ...parsedItems.map((item, index) =>
       el(
         "div",
@@ -463,7 +576,7 @@ $("#voice-add").addEventListener("click", async () => {
     .map((i) => ({ name: i.name.trim(), store: (i.store || "").trim() || null }))
     .filter((i) => i.name);
   try {
-    const res = await api("/items/bulk", { method: "POST", body: { items } });
+    const res = await rpc("add_items", { p_items: items });
     $("#dlg-voice").close();
     let message = `${res.added.length} ${res.added.length === 1 ? "Sache" : "Sachen"} hinzugefügt`;
     if (res.skipped.length) message += ` (schon auf der Liste: ${res.skipped.join(", ")})`;
@@ -501,7 +614,7 @@ function renderMemoryChips() {
             "aria-label": `${m.name} aus dem Gedächtnis löschen`,
             onclick: async () => {
               if (!confirm(`„${m.name}“ aus dem Gedächtnis löschen?`)) return;
-              await api(`/memory/${m.id}`, { method: "DELETE" }).catch((e) => toast(e.message));
+              await rpc("delete_memory", { p_memory_id: m.id }).catch((e) => toast(e.message));
               await refresh();
               renderMemoryChips();
             },
@@ -523,7 +636,7 @@ document.addEventListener("click", async (e) => {
   if (action === "delete-item") {
     const item = state.editingItem;
     $("#dlg-item").close();
-    await api(`/items/${item.id}`, { method: "DELETE" }).catch((err) => toast(err.message));
+    await rpc("delete_item", { p_item_id: item.id }).catch((err) => toast(err.message));
     refresh();
   }
   if (action === "copy-code") {
@@ -536,12 +649,18 @@ document.addEventListener("click", async (e) => {
   }
   if (action === "leave-family") {
     if (!confirm("Willst du die Familie wirklich verlassen? Mit dem Code kannst du später wieder beitreten.")) return;
-    await api("/families/leave", { method: "POST" }).catch((err) => toast(err.message));
+    await rpc("leave_family").catch((err) => toast(err.message));
     $("#dlg-settings").close();
-    boot();
+    // Nach dem Klick auf den Bestätigungslink in der E-Mail automatisch weiter
+db?.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_IN" && !state.me) boot();
+});
+
+boot();
   }
   if (action === "logout") {
-    await api("/logout", { method: "POST" }).catch(() => {});
+    await db.auth.signOut().catch(() => {});
+    state.me = null;
     document.querySelectorAll("dialog[open]").forEach((d) => d.close());
     stopEvents();
     state.family = null;
@@ -566,5 +685,10 @@ function toast(message, action = null, duration = 4000) {
 function hideToast() {
   $("#toast").hidden = true;
 }
+
+// Nach dem Klick auf den Bestätigungslink in der E-Mail automatisch weiter
+db?.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_IN" && !state.me) boot();
+});
 
 boot();

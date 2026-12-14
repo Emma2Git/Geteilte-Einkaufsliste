@@ -11,6 +11,15 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Noch nicht eingerichtet -->
+  <main id="view-setup" class="view center" hidden>
+    <div class="card">
+      <div class="logo">🛠️</div>
+      <h1>Fast fertig!</h1>
+      <p>Die App ist noch nicht mit der Datenbank verbunden. Bitte trag in <code>web/config.js</code> die Supabase-Adresse und den anon-Schlüssel ein (siehe Anleitung in der README).</p>
+    </div>
+  </main>
+
   <!-- Anmelden / Registrieren -->
   <main id="view-auth" class="view center" hidden>
     <div class="card">
@@ -21,8 +30,8 @@
         <button type="button" class="tab" data-auth-tab="register">Konto erstellen</button>
       </div>
       <form id="form-auth" autocomplete="on">
-        <label>Benutzername
-          <input name="username" autocomplete="username" autocapitalize="none" required minlength="3" maxlength="40">
+        <label>E-Mail-Adresse
+          <input name="email" type="email" autocomplete="email" autocapitalize="none" required maxlength="120">
         </label>
         <label class="register-only" hidden>Dein Name (so sehen dich die anderen)
           <input name="displayName" autocomplete="nickname" maxlength="40">
@@ -31,6 +40,7 @@
           <input name="password" type="password" autocomplete="current-password" required minlength="6">
         </label>
         <p class="error" id="auth-error" role="alert"></p>
+        <p class="info" id="auth-info" role="status"></p>
         <button class="primary" type="submit" id="auth-submit">Anmelden</button>
       </form>
     </div>
@@ -155,6 +165,7 @@
     </div>
   </dialog>
 
+  <script src="vendor/supabase.js"></script>
   <script src="app.js" type="module"></script>
 </body>
 </html>

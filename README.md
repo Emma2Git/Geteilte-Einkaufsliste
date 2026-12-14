@@ -1,63 +1,71 @@
 # Geteilte Einkaufsliste
 
 Eine gemeinsame Einkaufsliste für die ganze Familie: am Handy, in Echtzeit, mit Gedächtnis und Sprachfunktion.
+Die Seite läuft kostenlos auf **GitHub Pages**, die Daten liegen kostenlos bei **Supabase**.
 
 ## Was die App kann
 
-- **Konten:** Jede Person legt ein eigenes Konto an (Benutzername + Passwort). Man bleibt angemeldet, auch wenn man die App schließt.
-- **Familie:** Eine Person erstellt eine Familie und bekommt einen **Familien-Code** (z.B. `K7M4QX`). Die anderen geben den Code ein und sind dann **dauerhaft** in der Familie. Das ist im Konto gespeichert und bleibt auch nach Abmelden oder auf einem anderen Gerät erhalten.
+- **Konten:** Jede Person legt ein Konto an (E-Mail + Passwort + Name). Man bleibt angemeldet.
+- **Familie:** Eine Person erstellt eine Familie und bekommt einen **Familien-Code** (z.B. `K7M4QX`). Die anderen geben den Code ein und sind dann **dauerhaft** in der Familie. Das ist im Konto gespeichert und bleibt auch nach dem Abmelden oder auf einem anderen Gerät erhalten.
 - **Gemeinsame Liste:** Alle in der Familie sehen dieselbe Liste. Änderungen erscheinen sofort bei allen.
-- **Gedächtnis („Gehirn“):** Jedes Produkt, das jemals auf der Liste war, wird gemerkt, und zwar **nur einmal**, egal ob `Gurke`, `gurke` oder `GURKE`. Beim Tippen erscheinen darüber kleine Vorschläge (ab dem ersten Buchstaben). Tippfehler kann man unter ⚙️ → Gedächtnis löschen.
-- **Keine Doppelten:** Steht etwas schon offen auf der Liste, wird es nicht noch einmal hinzugefügt. War es schon abgehakt, wird es einfach wieder offen.
-- **Supermarkt (optional):** Nach dem Hinzufügen erscheint „Supermarkt wählen“. Man kann aber auch jederzeit auf „+ Supermarkt“ tippen. Die Liste wird nach Supermärkten gruppiert, bekannte Supermärkte werden vorgeschlagen.
-- **Sprachfunktion 🎤:** Mikrofon drücken und z.B. sagen: *„Ich brauche Butter vom Spar, Cornflakes und Schinken“*. Die KI (Claude) erkennt daraus:
-  - Butter → Spar
-  - Cornflakes → ohne Supermarkt
-  - Schinken → ohne Supermarkt
+- **Gedächtnis („Gehirn“):** Jedes Produkt, das jemals auf der Liste war, wird gemerkt, und zwar **nur einmal**, egal ob `Gurke`, `gurke` oder `GURKE`. Beim Tippen erscheinen darüber kleine Vorschläge. Tippfehler kann man unter ⚙️ → Gedächtnis löschen.
+- **Keine Doppelten:** Was schon offen auf der Liste steht, wird nicht noch einmal hinzugefügt. War es abgehakt, wird es einfach wieder offen.
+- **Supermarkt (optional):** Nach dem Hinzufügen erscheint „Supermarkt wählen“, oder man tippt auf „+ Supermarkt“. Die Liste wird nach Supermärkten gruppiert.
+- **Sprachfunktion 🎤:** z.B. *„Ich brauche Butter vom Spar, Cornflakes und Schinken“*. Daraus wird Butter → Spar, Cornflakes und Schinken ohne Supermarkt. Mit KI (Claude) klappt das auch bei komplizierten Sätzen, ohne KI gibt es eine einfachere Erkennung.
 
-  Vor dem Hinzufügen kann man noch alles ausbessern.
+---
 
-## Starten (auf dem eigenen Computer)
+## Einrichtung (einmalig, ca. 15 Minuten)
 
-Voraussetzung: [Node.js](https://nodejs.org) ab Version 22.13.
+### 1. Supabase-Projekt anlegen
+1. Auf [supabase.com](https://supabase.com) ein kostenloses Konto erstellen.
+2. **New project** anlegen: Name z.B. `einkaufsliste`, ein Datenbank-Passwort ausdenken (gut aufheben), Region **Central EU (Frankfurt)**.
+3. Warten, bis das Projekt fertig ist (1–2 Minuten).
 
-```bash
-npm install
-npm start
-```
+### 2. Datenbank einrichten
+1. Links auf **SQL Editor** → **New query**.
+2. Den ganzen Inhalt der Datei [`supabase/schema.sql`](supabase/schema.sql) hineinkopieren.
+3. Auf **Run** klicken. Es sollte „Success“ erscheinen.
 
-Dann im Browser http://localhost:3000 öffnen.
+### 3. Anmeldung einstellen
+1. Links auf **Authentication** → **Sign In / Providers** → **Email**.
+2. **Confirm email** ausschalten und speichern. Dann kann man sich sofort nach dem Registrieren anmelden, ohne Bestätigungs-Mail. (Wer die Bestätigung behalten will: unter **Authentication → URL Configuration** als **Site URL** die GitHub-Pages-Adresse aus Schritt 5 eintragen.)
 
-Für die KI-Sprachfunktion vorher den Schlüssel setzen:
+### 4. App mit Supabase verbinden
+1. Links auf **Project Settings** (Zahnrad) → **Data API**: die **Project URL** kopieren (sieht aus wie `https://abcdefgh.supabase.co`).
+2. **Project Settings** → **API Keys**: den **anon public** bzw. **publishable** Schlüssel kopieren.
+3. Beide in [`web/config.js`](web/config.js) eintragen (oder an Claude schicken).
+   ⚠️ Nur diesen öffentlichen Schlüssel verwenden, **niemals** den `service_role`/`secret`-Schlüssel!
 
-```bash
-export ANTHROPIC_API_KEY=dein-schlüssel
-```
+### 5. GitHub Pages einschalten
+1. Im GitHub-Repository auf **Settings** → **Pages**.
+2. Bei **Source** „**GitHub Actions**“ auswählen.
+3. Bei jeder Änderung im Hauptzweig `main` wird die Seite automatisch veröffentlicht (Reiter **Actions** zeigt den Fortschritt).
+   Die Adresse ist dann: **https://emma2git.github.io/Geteilte-Einkaufsliste/**
 
-Ohne Schlüssel funktioniert alles auch. Die Sprache wird dann mit einfachen Regeln erkannt („vom/beim/bei …“ = Supermarkt; „und“ bzw. Komma trennen die Produkte).
+**Als App aufs Handy:** Seite im Browser öffnen → Teilen/Menü → „Zum Startbildschirm hinzufügen“.
 
-## Online stellen (damit alle am Handy mitmachen können)
+### 6. KI-Sprachfunktion (optional)
+Ohne diesen Schritt funktioniert die Sprachfunktion mit der einfacheren Erkennung.
 
-Die App ist ein kleiner Node.js-Server mit einer Datenbank-Datei (SQLite). Wichtig beim Hosting: Der Ordner `DATA_DIR` muss **dauerhaft** gespeichert bleiben (ein „Volume“ bzw. „Persistent Disk“), sonst gehen Konten und Liste bei jedem Neustart verloren.
+1. Einen API-Schlüssel auf [platform.claude.com](https://platform.claude.com) erstellen (kostet pro Nutzung ein paar Cent-Bruchteile).
+2. In Supabase links auf **Edge Functions** → **Secrets**: neues Secret `ANTHROPIC_API_KEY` mit dem Schlüssel anlegen.
+3. **Edge Functions** → **Deploy a new function** → **Via Editor**: Name `parse-shopping`, den Inhalt von [`supabase/functions/parse-shopping/index.ts`](supabase/functions/parse-shopping/index.ts) hineinkopieren und **Deploy** klicken.
 
-Mögliche Anbieter, die Node.js oder Docker mit dauerhaftem Speicher können: Railway, Fly.io, Render (mit Disk) oder ein eigener kleiner Server. Ein `Dockerfile` liegt bei.
+Nur angemeldete Mitglieder einer Familie können die KI benutzen.
 
-Einstellungen beim Anbieter:
+---
 
-| Variable | Wert |
-|---|---|
-| `ANTHROPIC_API_KEY` | Schlüssel für Claude (optional) |
-| `DATA_DIR` | Pfad zum dauerhaften Speicher, z.B. `/data` |
-| `PORT` | wird meist vom Anbieter gesetzt |
+## Gut zu wissen
 
-Die Sprach-Erkennung im Browser braucht **HTTPS**. Das stellen die genannten Anbieter automatisch bereit. Am besten funktioniert sie in Chrome (Android) und Safari (iPhone).
-
-**Als App aufs Handy:** Seite im Browser öffnen → „Zum Startbildschirm hinzufügen“.
+- **Supabase kostenlos:** Ein kostenloses Projekt wird pausiert, wenn es etwa eine Woche lang gar nicht benutzt wurde. Dann im Supabase-Dashboard auf „Restore“ klicken, die Daten bleiben erhalten.
+- **Spracherkennung** braucht einen Browser, der das kann: am besten Chrome (Android) oder Safari (iPhone). Sonst kann man den Satz eintippen.
+- **Datenbank-Update:** `supabase/schema.sql` kann jederzeit nochmal ausgeführt werden, es geht nichts verloren.
 
 ## Technik
 
-- `src/server.js`: Server (Express), Anmeldung, Familien, Liste, Live-Aktualisierung
-- `src/db.js`: Datenbank (SQLite, in Node.js eingebaut)
-- `src/ai.js`: Sprachfunktion mit Claude (Modell `claude-opus-5-5`) plus einfache Ersatz-Erkennung
-- `public/`: Oberfläche (HTML, CSS, JavaScript, ohne Build-Schritt)
+- `web/`: die Seite (HTML, CSS, JavaScript, ohne Build-Schritt), wird über `.github/workflows/pages.yml` auf GitHub Pages veröffentlicht
+- `web/vendor/supabase.js`: Supabase-Bibliothek (lokale Kopie, `npm run vendor` aktualisiert sie)
+- `supabase/schema.sql`: Tabellen, Zugriffsregeln (jeder sieht nur die eigene Familie) und alle Funktionen zum Ändern der Liste
+- `supabase/functions/parse-shopping/`: Sprachfunktion mit Claude (Modell `claude-opus-5-5`)
 - Tests: `npm test`
