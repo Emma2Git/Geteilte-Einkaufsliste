@@ -137,6 +137,16 @@ drop policy if exists "Supermärkte der Familie lesen" on public.stores;
 create policy "Supermärkte der Familie lesen" on public.stores
   for select to authenticated using (family_id = public.my_family_id());
 
+-- Lese-Rechte für angemeldete Konten (die Regeln oben bestimmen, WAS sie sehen).
+-- Neue Supabase-Projekte vergeben diese Rechte nicht mehr automatisch.
+grant usage on schema public to authenticated;
+grant select on public.families, public.profiles, public.items, public.memory, public.stores
+  to authenticated;
+revoke insert, update, delete, truncate on public.families, public.profiles, public.items,
+  public.memory, public.stores from anon, authenticated;
+revoke all on public.families, public.profiles, public.items, public.memory, public.stores
+  from anon;
+
 -- --- Interne Hilfsfunktionen -------------------------------------------------------
 
 -- Liefert die Familie des Kontos oder bricht mit einer verständlichen Meldung ab.
@@ -351,6 +361,8 @@ $$;
 -- --- Rechte: nur angemeldete Konten dürfen die App-Funktionen aufrufen -------------
 
 revoke execute on function public.remember_store(uuid, text) from public, anon, authenticated;
+grant execute on function public.my_family_id(), public.clean_text(text, integer),
+  public.name_key(text), public.nice_name(text, integer) to authenticated;
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
 
 do $$
