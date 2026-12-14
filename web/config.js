@@ -2,5 +2,5 @@
 // "Project Settings" → "API" (bzw. "Data API" / "API Keys").
 // Der "anon"/"publishable" Schlüssel ist öffentlich gedacht und darf hier stehen.
 // Den geheimen "service_role"/"secret" Schlüssel NIEMALS hier eintragen!
-export const SUPABASE_URL = "";
+export const SUPABASE_URL = "https://odfjglmourvshpsyzarq.supabase.co";
 export const SUPABASE_ANON_KEY = "";
