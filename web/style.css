@@ -32,6 +32,8 @@ p { margin: 0.4rem 0; }
 .muted { color: var(--muted); }
 .small { font-size: 0.875rem; }
 .center-text { text-align: center; }
+.info { color: var(--green-dark); font-size: 0.9rem; margin: 0.25rem 0; }
+.info:empty { display: none; }
 .error { color: var(--red); font-size: 0.9rem; min-height: 1.2em; margin: 0.25rem 0; }
 
 .view { max-width: 640px; margin: 0 auto; min-height: 100%; }
