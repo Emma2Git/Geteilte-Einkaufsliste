@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f7d4f">
+  <title>Geteilte Einkaufsliste</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Anmelden / Registrieren -->
+  <main id="view-auth" class="view center" hidden>
+    <div class="card">
+      <div class="logo">🛒</div>
+      <h1>Geteilte Einkaufsliste</h1>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab active" data-auth-tab="login">Anmelden</button>
+        <button type="button" class="tab" data-auth-tab="register">Konto erstellen</button>
+      </div>
+      <form id="form-auth" autocomplete="on">
+        <label>Benutzername
+          <input name="username" autocomplete="username" autocapitalize="none" required minlength="3" maxlength="40">
+        </label>
+        <label class="register-only" hidden>Dein Name (so sehen dich die anderen)
+          <input name="displayName" autocomplete="nickname" maxlength="40">
+        </label>
+        <label>Passwort
+          <input name="password" type="password" autocomplete="current-password" required minlength="6">
+        </label>
+        <p class="error" id="auth-error" role="alert"></p>
+        <button class="primary" type="submit" id="auth-submit">Anmelden</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- Familie erstellen oder beitreten -->
+  <main id="view-family" class="view center" hidden>
+    <div class="card">
+      <div class="logo">👨‍👩‍👧‍👦</div>
+      <h1>Deine Familie</h1>
+      <p class="muted">Erstelle eine Familie oder tritt mit dem Familien-Code einer bestehenden Familie bei.</p>
+      <form id="form-join">
+        <label>Familien-Code
+          <input name="code" autocapitalize="characters" autocomplete="off" placeholder="z.B. K7M4QX" required maxlength="12">
+        </label>
+        <button class="primary" type="submit">Beitreten</button>
+      </form>
+      <div class="divider"><span>oder</span></div>
+      <form id="form-create">
+        <label>Name der neuen Familie
+          <input name="name" placeholder="z.B. Familie Huber" required maxlength="40">
+        </label>
+        <button class="secondary" type="submit">Familie erstellen</button>
+      </form>
+      <p class="error" id="family-error" role="alert"></p>
+      <button class="link" type="button" data-action="logout">Abmelden</button>
+    </div>
+  </main>
+
+  <!-- Die Einkaufsliste -->
+  <main id="view-list" class="view" hidden>
+    <header class="topbar">
+      <div>
+        <div class="family-name" id="family-name"></div>
+        <div class="muted small" id="list-count"></div>
+      </div>
+      <button class="icon-btn" type="button" data-action="open-settings" aria-label="Einstellungen">⚙️</button>
+    </header>
+
+    <section id="list" class="list" aria-live="polite"></section>
+    <div id="empty" class="empty" hidden>
+      <div class="logo">📝</div>
+      <p>Die Liste ist leer.<br>Tippe unten ein Produkt ein oder drück auf das Mikrofon.</p>
+    </div>
+    <div class="list-actions">
+      <button class="link" type="button" id="clear-done" hidden>Erledigte entfernen</button>
+    </div>
+
+    <footer class="composer">
+      <div id="suggestions" class="suggestions" aria-label="Vorschläge"></div>
+      <form id="form-add" class="add-row" autocomplete="off">
+        <button class="mic-btn" type="button" data-action="open-voice" aria-label="Einkaufsliste sprechen">🎤</button>
+        <input id="add-input" name="name" placeholder="Was brauchen wir?" maxlength="60" enterkeyhint="done" autocomplete="off">
+        <button class="add-btn" type="submit" aria-label="Hinzufügen">＋</button>
+      </form>
+    </footer>
+  </main>
+
+  <!-- Hinweis unten -->
+  <div id="toast" class="toast" hidden></div>
+
+  <!-- Eintrag bearbeiten (Supermarkt) -->
+  <dialog id="dlg-item" class="sheet">
+    <form method="dialog" id="form-item">
+      <h2 id="item-title"></h2>
+      <p class="muted small" id="item-meta"></p>
+      <label>Supermarkt (optional)
+        <input name="store" id="item-store" placeholder="z.B. Spar, Billa, Hofer" maxlength="40" autocomplete="off">
+      </label>
+      <div class="chips" id="store-chips"></div>
+      <div class="sheet-actions">
+        <button class="danger" type="button" data-action="delete-item">Löschen</button>
+        <span class="spacer"></span>
+        <button class="secondary" type="button" data-action="close-dialog">Abbrechen</button>
+        <button class="primary" type="submit" value="save">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Sprachfunktion -->
+  <dialog id="dlg-voice" class="sheet">
+    <div>
+      <h2>Einkaufsliste sprechen</h2>
+      <p class="muted small" id="voice-hint">Drück auf das Mikrofon und sag, was du brauchst – z.B. „Ich brauche Butter vom Spar, Cornflakes und Schinken“.</p>
+      <button type="button" class="big-mic" id="voice-record" aria-label="Aufnahme starten">🎤</button>
+      <p class="center-text small" id="voice-status">Bitte sprich jetzt deine Einkaufsliste</p>
+      <textarea id="voice-text" rows="3" placeholder="Hier erscheint, was du sagst. Du kannst es auch eintippen oder ausbessern."></textarea>
+      <div id="voice-result" class="voice-result" hidden></div>
+      <p class="error" id="voice-error" role="alert"></p>
+      <div class="sheet-actions">
+        <button class="secondary" type="button" data-action="close-dialog">Abbrechen</button>
+        <span class="spacer"></span>
+        <button class="secondary" type="button" id="voice-parse">Verstehen</button>
+        <button class="primary" type="button" id="voice-add" hidden>Alle hinzufügen</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Einstellungen -->
+  <dialog id="dlg-settings" class="sheet">
+    <div>
+      <h2>Einstellungen</h2>
+      <p class="muted small">Angemeldet als <strong id="me-name"></strong></p>
+      <h3>Familie</h3>
+      <p><strong id="settings-family"></strong></p>
+      <p class="small">Familien-Code zum Einladen:</p>
+      <div class="code-box">
+        <code id="settings-code"></code>
+        <button class="secondary small-btn" type="button" data-action="copy-code">Kopieren</button>
+      </div>
+      <p class="small muted">Wer schon ein Konto hat, gibt diesen Code ein und ist dann dauerhaft in eurer Familie.</p>
+      <p class="small">Mitglieder: <span id="settings-members"></span></p>
+      <h3>Gedächtnis</h3>
+      <p class="small muted">Alle Produkte, die schon einmal auf der Liste waren. Tippfehler kannst du hier löschen.</p>
+      <div class="chips removable" id="memory-chips"></div>
+      <div class="sheet-actions">
+        <button class="danger" type="button" data-action="leave-family">Familie verlassen</button>
+        <button class="secondary" type="button" data-action="logout">Abmelden</button>
+        <span class="spacer"></span>
+        <button class="primary" type="button" data-action="close-dialog">Fertig</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>

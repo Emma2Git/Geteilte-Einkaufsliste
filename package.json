@@ -1,0 +1,30 @@
+{
+  "name": "geteilte-einkaufsliste",
+  "version": "1.0.0",
+  "description": "Geteilte Einkaufsliste für Familien mit Gedächtnis und Sprachfunktion",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Emma2Git/geteilte-einkaufsliste.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/Emma2Git/geteilte-einkaufsliste/issues"
+  },
+  "homepage": "https://github.com/Emma2Git/geteilte-einkaufsliste#readme",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  },
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  }
+}
