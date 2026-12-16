@@ -25,6 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Jede Version bekommt eigene Datei-Adressen, damit Handys keine alten
+      # und neuen Dateien mischen.
+      - name: Versionsnummer eintragen
+        run: sed -i "s/?v=dev/?v=${GITHUB_SHA::8}/g" web/index.html web/app.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web

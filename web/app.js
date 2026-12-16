@@ -1,6 +1,6 @@
 // Oberfläche der geteilten Einkaufsliste (GitHub Pages + Supabase).
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
-import { parseShoppingText, tidyItems, nameKey as key } from "./parser.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=dev";
+import { parseShoppingText, tidyItems, nameKey as key } from "./parser.js?v=dev";
 
 const $ = (sel) => document.querySelector(sel);
 const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -56,6 +56,8 @@ function el(tag, props = {}, ...children) {
 function show(view) {
   for (const id of ["view-setup", "view-auth", "view-family", "view-list"]) $(`#${id}`).hidden = id !== view;
 }
+
+window.__appStarted = true;
 
 async function boot() {
   if (!configured) return show("view-setup");
