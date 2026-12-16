@@ -195,3 +195,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
   flex: none; font-size: 1rem; padding: 0.3rem 0.45rem; border-radius: 999px;
   background: var(--bg); text-decoration: none; line-height: 1;
 }
+
+.news-version { margin-top: 0.75rem; }
+.news-version h3 { margin: 0.5rem 0 0.25rem; font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+.news-version ul { margin: 0; padding-left: 1.2rem; }
+.news-version li { margin: 0.3rem 0; }

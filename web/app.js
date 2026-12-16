@@ -1,6 +1,7 @@
 // Oberfläche der geteilten Einkaufsliste (GitHub Pages + Supabase).
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=dev";
 import { parseShoppingText, tidyItems, nameKey as key } from "./parser.js?v=dev";
+import { NEUIGKEITEN, NEUESTE_VERSION } from "./neuigkeiten.js?v=dev";
 
 const $ = (sel) => document.querySelector(sel);
 const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -107,6 +108,28 @@ async function boot() {
   await rpc("clear_old_done").catch(() => {});
   await refresh();
   startEvents();
+  showNews();
+}
+
+// --- "Das ist neu" -------------------------------------------------------------
+const NEWS_KEY = "einkaufsliste-neuigkeiten-gesehen";
+function showNews() {
+  const seen = Number(localStorage.getItem(NEWS_KEY)) || 0;
+  localStorage.setItem(NEWS_KEY, String(NEUESTE_VERSION));
+  // Noch nie gesehen (vor Einführung dieses Hinweises): nur das Neueste zeigen
+  const news = seen ? NEUIGKEITEN.filter((n) => n.version > seen) : NEUIGKEITEN.slice(0, 1);
+  if (!news.length || document.querySelector("dialog[open]")) return;
+  $("#news-list").replaceChildren(
+    ...news.map((n) =>
+      el(
+        "div",
+        { class: "news-version" },
+        news.length > 1 ? el("h3", {}, `Update vom ${n.datum}`) : null,
+        el("ul", {}, n.punkte.map((p) => el("li", {}, p))),
+      ),
+    ),
+  );
+  $("#dlg-news").showModal();
 }
 
 // Beginn der aktuellen Woche (Montag 0:00 Uhr, Uhrzeit des Geräts)
@@ -238,6 +261,7 @@ $("#form-auth").addEventListener("submit", async (e) => {
         },
       });
       if (error) throw error;
+      localStorage.setItem(NEWS_KEY, String(NEUESTE_VERSION)); // neues Konto: alles ist neu
       if (!data.session) {
         $("#auth-info").textContent =
           "Fast geschafft! Wir haben dir eine E-Mail geschickt. Klick auf den Link darin und melde dich dann hier an.";
@@ -492,9 +516,13 @@ const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecogni
 let recognition = null;
 let recording = false;
 let parsedItems = [];
+let parsedText = ""; // Text, der schon verstanden wurde (für "nochmal sprechen")
+let stopWaiters = [];
 
 function openVoice() {
+  resetRecognition();
   parsedItems = [];
+  parsedText = "";
   $("#voice-text").value = "";
   $("#voice-result").hidden = true;
   $("#voice-add").hidden = true;
@@ -511,62 +539,130 @@ function openVoice() {
   if (SpeechRecognition) startRecording();
 }
 
+function setRecording(on) {
+  recording = on;
+  $("#voice-record").classList.toggle("recording", on);
+  $("#voice-record").setAttribute("aria-label", on ? "Aufnahme beenden" : "Aufnahme starten");
+  if (on) {
+    $("#voice-status").textContent = "Ich höre zu … zum Beenden nochmal drücken";
+  } else {
+    $("#voice-status").textContent = $("#voice-text").value.trim()
+      ? "Fertig? Dann drück auf „Verstehen“. Oder aufs Mikrofon, um mehr zu sagen."
+      : "Drück auf das Mikrofon, um zu sprechen.";
+  }
+}
+
+// Alte Aufnahme komplett beenden. Safari auf dem iPhone meldet das Ende manchmal
+// nicht, deshalb verlassen wir uns nicht darauf.
+function resetRecognition() {
+  if (recognition) {
+    recognition.onresult = recognition.onerror = recognition.onend = null;
+    try {
+      recognition.abort();
+    } catch {
+      // schon beendet
+    }
+  }
+  recognition = null;
+  recording = false;
+  $("#voice-record").classList.remove("recording");
+  for (const done of stopWaiters) done();
+  stopWaiters = [];
+}
+
 function startRecording() {
-  if (recording) return;
-  recognition = new SpeechRecognition();
-  recognition.lang = "de-AT";
-  recognition.continuous = true;
-  recognition.interimResults = true;
+  resetRecognition();
+  const rec = new SpeechRecognition();
+  rec.lang = "de-AT";
+  rec.continuous = true;
+  rec.interimResults = true;
   const before = $("#voice-text").value.trim();
-  recognition.onresult = (event) => {
+  rec.onresult = (event) => {
     let text = "";
     for (const result of event.results) text += result[0].transcript;
     $("#voice-text").value = [before, text.trim()].filter(Boolean).join(" ");
   };
-  recognition.onerror = (event) => {
+  rec.onerror = (event) => {
     if (event.error === "not-allowed" || event.error === "service-not-allowed") {
       $("#voice-error").textContent = "Bitte erlaube den Zugriff aufs Mikrofon.";
     } else if (event.error !== "no-speech" && event.error !== "aborted") {
       $("#voice-error").textContent = "Die Spracherkennung hat nicht geklappt. Du kannst den Text auch eintippen.";
     }
   };
-  recognition.onend = () => {
-    recording = false;
-    $("#voice-record").classList.remove("recording");
-    $("#voice-status").textContent = $("#voice-text").value
-      ? "Fertig? Dann drück auf „Verstehen“."
-      : "Drück auf das Mikrofon, um zu sprechen.";
+  rec.onend = () => {
+    if (recognition !== rec) return;
+    recognition = null;
+    setRecording(false);
+    for (const done of stopWaiters) done();
+    stopWaiters = [];
   };
+  recognition = rec;
   try {
-    recognition.start();
-    recording = true;
-    $("#voice-record").classList.add("recording");
-    $("#voice-status").textContent = "Ich höre zu … zum Beenden nochmal drücken";
+    rec.start();
+    setRecording(true);
   } catch {
-    recording = false;
+    recognition = null;
+    setRecording(false);
   }
 }
+
+// Aufnahme beenden und kurz warten, bis die letzten Wörter angekommen sind.
 function stopRecording() {
-  if (recognition && recording) recognition.stop();
+  if (!recognition || !recording) return Promise.resolve();
+  const rec = recognition;
+  return new Promise((resolve) => {
+    stopWaiters.push(resolve);
+    try {
+      rec.stop();
+    } catch {
+      // schon beendet
+    }
+    // Falls Safari das Ende nicht meldet: nach 1,5 Sekunden trotzdem weiter
+    setTimeout(() => {
+      if (recognition === rec) {
+        resetRecognition();
+        setRecording(false);
+      }
+      resolve();
+    }, 1500);
+  });
 }
 
 $("#voice-record").addEventListener("click", () => (recording ? stopRecording() : startRecording()));
-$("#dlg-voice").addEventListener("close", stopRecording);
+$("#dlg-voice").addEventListener("close", resetRecognition);
 
 $("#voice-parse").addEventListener("click", async () => {
-  stopRecording();
-  const text = $("#voice-text").value.trim();
-  $("#voice-error").textContent = "";
-  if (!text) {
-    $("#voice-error").textContent = "Es wurde noch nichts gesagt oder eingetippt.";
-    return;
-  }
   const button = $("#voice-parse");
   button.disabled = true;
   button.textContent = "Moment …";
+  $("#voice-error").textContent = "";
   try {
-    parsedItems = await understand(text);
+    await stopRecording();
+    const text = $("#voice-text").value.trim();
+    if (!text) {
+      $("#voice-error").textContent = "Es wurde noch nichts gesagt oder eingetippt.";
+      return;
+    }
+    // Schon verstandenen Anfang nicht nochmal auswerten, nur das Neue anhängen.
+    // (Wurde der Text verändert, wird alles neu verstanden.)
+    let newText = text;
+    let keep = [];
+    if (parsedText && text.startsWith(parsedText)) {
+      newText = text.slice(parsedText.length).trim();
+      keep = parsedItems;
+    }
+    if (!newText) {
+      $("#voice-error").textContent = "Sag oder tipp noch etwas dazu, oder drück auf „Alle hinzufügen“.";
+      return;
+    }
+    const found = await understand(newText);
+    const seen = new Set(keep.map((i) => key(i.name)));
+    parsedItems = [...keep, ...found.filter((i) => !seen.has(key(i.name)))];
+    parsedText = text;
     renderVoiceResult();
+    if (SpeechRecognition) {
+      $("#voice-status").textContent = "Noch etwas vergessen? Drück aufs Mikrofon und sprich weiter.";
+    }
   } catch (error) {
     $("#voice-error").textContent = error.message;
   } finally {
