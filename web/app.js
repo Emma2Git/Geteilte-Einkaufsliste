@@ -59,6 +59,25 @@ function show(view) {
 
 window.__appStarted = true;
 
+// iPhone: Wenn die Tastatur aufgeht, wird der sichtbare Bereich kleiner. Offene
+// Fenster passen sich daran an, damit man alles erreicht und sieht, was man tippt.
+function fitDialogsToKeyboard() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const keyboardOpen = window.innerHeight - vv.height > 120;
+  document.documentElement.style.setProperty("--vv-height", `${vv.height}px`);
+  document.documentElement.style.setProperty("--vv-top", `${vv.offsetTop}px`);
+  for (const dialog of document.querySelectorAll("dialog.sheet")) {
+    dialog.classList.toggle("keyboard", keyboardOpen);
+  }
+  if (keyboardOpen) {
+    const active = document.activeElement;
+    if (active?.closest?.("dialog")) active.scrollIntoView({ block: "center" });
+  }
+}
+window.visualViewport?.addEventListener("resize", fitDialogsToKeyboard);
+window.visualViewport?.addEventListener("scroll", fitDialogsToKeyboard);
+
 async function boot() {
   if (!configured) return show("view-setup");
   const { data: { session } } = await db.auth.getSession();
