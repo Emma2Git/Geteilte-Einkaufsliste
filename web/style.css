@@ -153,7 +153,14 @@ form > .primary, form > .secondary { width: 100%; margin-top: 0.25rem; }
 /* --- Dialoge ------------------------------------------------------------- */
 dialog.sheet {
   border: 0; border-radius: 18px 18px 0 0; padding: 1.25rem 1.1rem calc(1rem + env(safe-area-inset-bottom));
-  width: 100%; max-width: 640px; margin: auto auto 0; max-height: 90vh; overflow-y: auto;
+  width: 100%; max-width: 640px; margin: auto auto 0; max-height: 90vh; max-height: 90dvh;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+/* Tastatur offen (iPhone): Fenster oben im sichtbaren Bereich, ganz scrollbar */
+dialog.sheet.keyboard {
+  margin: 0 auto auto; border-radius: 0 0 18px 18px;
+  max-height: calc(var(--vv-height, 100dvh) - 8px);
+  transform: translateY(var(--vv-top, 0px));
 }
 @media (min-width: 700px) { dialog.sheet { border-radius: 18px; margin: auto; } }
 dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
@@ -182,7 +189,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .voice-row button { background: none; color: var(--muted); padding: 0.4rem; }
 
 .inline-form { display: flex; gap: 0.5rem; align-items: center; }
-.inline-form input { margin: 0; flex: 1; font-weight: 600; }
+.inline-form input { margin: 0; flex: 1 1 auto; min-width: 0; width: auto; font-weight: 600; }
+.inline-form > button { flex: none; width: auto; margin: 0; }
 .link-btn {
   flex: none; font-size: 1rem; padding: 0.3rem 0.45rem; border-radius: 999px;
   background: var(--bg); text-decoration: none; line-height: 1;

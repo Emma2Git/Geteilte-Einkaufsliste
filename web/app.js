@@ -1,6 +1,6 @@
 // Oberfläche der geteilten Einkaufsliste (GitHub Pages + Supabase).
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
-import { parseShoppingText, tidyItems, nameKey as key } from "./parser.js";
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=dev";
+import { parseShoppingText, tidyItems, nameKey as key } from "./parser.js?v=dev";
 
 const $ = (sel) => document.querySelector(sel);
 const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -56,6 +56,27 @@ function el(tag, props = {}, ...children) {
 function show(view) {
   for (const id of ["view-setup", "view-auth", "view-family", "view-list"]) $(`#${id}`).hidden = id !== view;
 }
+
+window.__appStarted = true;
+
+// iPhone: Wenn die Tastatur aufgeht, wird der sichtbare Bereich kleiner. Offene
+// Fenster passen sich daran an, damit man alles erreicht und sieht, was man tippt.
+function fitDialogsToKeyboard() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const keyboardOpen = window.innerHeight - vv.height > 120;
+  document.documentElement.style.setProperty("--vv-height", `${vv.height}px`);
+  document.documentElement.style.setProperty("--vv-top", `${vv.offsetTop}px`);
+  for (const dialog of document.querySelectorAll("dialog.sheet")) {
+    dialog.classList.toggle("keyboard", keyboardOpen);
+  }
+  if (keyboardOpen) {
+    const active = document.activeElement;
+    if (active?.closest?.("dialog")) active.scrollIntoView({ block: "center" });
+  }
+}
+window.visualViewport?.addEventListener("resize", fitDialogsToKeyboard);
+window.visualViewport?.addEventListener("scroll", fitDialogsToKeyboard);
 
 async function boot() {
   if (!configured) return show("view-setup");
