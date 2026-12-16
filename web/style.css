@@ -180,3 +180,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .voice-row .v-name { flex: 3; }
 .voice-row .v-store { flex: 2; }
 .voice-row button { background: none; color: var(--muted); padding: 0.4rem; }
+
+.inline-form { display: flex; gap: 0.5rem; align-items: center; }
+.inline-form input { margin: 0; flex: 1; font-weight: 600; }
+.link-btn {
+  flex: none; font-size: 1rem; padding: 0.3rem 0.45rem; border-radius: 999px;
+  background: var(--bg); text-decoration: none; line-height: 1;
+}

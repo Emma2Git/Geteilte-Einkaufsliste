@@ -23,15 +23,23 @@ const ShoppingSchema = z.object({
 });
 
 const SYSTEM_PROMPT = `Du hilfst einer Familie in Österreich mit ihrer gemeinsamen Einkaufsliste.
-Du bekommst einen gesprochenen oder getippten Satz (oft per Spracherkennung, also mit kleinen Fehlern) und machst daraus eine Liste von Produkten.
+Du bekommst einen gesprochenen oder getippten Satz (oft per Spracherkennung: ohne Satzzeichen, mit kleinen Hör-Fehlern) und machst daraus eine Liste von Produkten.
 
 Regeln:
-- Jedes Produkt wird ein eigener Eintrag. "Cornflakes und Schinken" sind zwei Einträge.
-- Produktnamen kurz und so, wie man sie auf einen Einkaufszettel schreibt: Großgeschrieben, ohne Artikel und ohne Füllwörter ("ich brauche", "bitte", "noch").
+- Jedes Produkt wird ein eigener Eintrag. "Mehl und Zucker" sind zwei Einträge.
+- "name" ist NUR das Produkt, so wie man es auf einen Einkaufszettel schreibt: großgeschrieben, ohne Artikel, ohne Füllwörter und ohne Satzteile wie "ich brauche", "wir brauchen", "bitte", "noch", "kauf". Der Supermarkt steht nie im Namen.
 - Mengenangaben, die zum Produkt gehören, bleiben dabei ("2 Liter Milch", "6 Eier").
-- "store" ist der Supermarkt, wenn er für dieses Produkt genannt wurde (z.B. "Butter vom Spar" -> store "Spar"). Wurde kein Supermarkt genannt, ist store null. Übertrage einen Supermarkt nicht auf andere Produkte, außer der Satz sagt es eindeutig (z.B. "vom Hofer brauche ich Milch und Brot" -> beide "Hofer").
-- Wenn ein Produkt oder Supermarkt in den bekannten Listen schon vorkommt (auch mit anderer Schreibweise), verwende genau die bekannte Schreibweise.
-- Gibt es im Text kein Produkt, gib eine leere Liste zurück.`;
+- "store" ist der Supermarkt (oder das Geschäft), wenn einer genannt wurde, sonst null.
+- Ein Supermarkt am Ende gilt für alle Produkte, die direkt davor mit "und" verbunden sind; ein Supermarkt am Anfang gilt für die Produkte danach. Produkte, die durch einen anderen Supermarkt oder einen neuen Satzteil getrennt sind, bekommen ihn nicht.
+- Hör-Fehler sinnvoll korrigieren (z.B. "Butter vom Spa" -> "Spar").
+- Wenn ein Produkt oder Supermarkt in den bekannten Listen schon vorkommt (auch mit anderer Schreibweise oder Ein-/Mehrzahl), verwende genau die bekannte Schreibweise.
+- Gibt es im Text kein Produkt, gib eine leere Liste zurück.
+
+Beispiele:
+"wir brauchen Mehl und Zucker vom Spar" -> Mehl (Spar), Zucker (Spar)
+"Ich brauche Butter vom Spar Cornflakes und Schinken" -> Butter (Spar), Cornflakes (null), Schinken (null)
+"vom Hofer Milch und Brot und dann noch Äpfel" -> Milch (Hofer), Brot (Hofer), Äpfel (null)
+"Bananen vom Billa und Zahnpasta beim DM" -> Bananen (Billa), Zahnpasta (DM)`;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {

@@ -37,6 +37,8 @@ create table if not exists public.items (
   done_at     timestamptz
 );
 create index if not exists items_family_idx on public.items (family_id, done);
+-- Optionaler Link pro Eintrag (z.B. zu einem Rezept oder Produkt)
+alter table public.items add column if not exists link text;
 
 -- Das "Gehirn": jedes Produkt genau einmal pro Familie (Groß-/Kleinschreibung egal).
 create table if not exists public.memory (
@@ -358,6 +360,75 @@ begin
 end;
 $$;
 
+-- Link prüfen: nur http(s), "www.beispiel.at" wird zu "https://www.beispiel.at".
+create or replace function public.clean_link(raw text)
+returns text language plpgsql immutable as $$
+declare l text := btrim(coalesce(raw, ''));
+begin
+  if l = '' then return null; end if;
+  if l !~* '^https?://' then l := 'https://' || l; end if;
+  if length(l) > 500 or l ~ '\s' or l !~* '^https?://[^/]+\.[^/]+' then
+    raise exception 'Der Link sieht nicht richtig aus.';
+  end if;
+  return l;
+end;
+$$;
+
+-- Eintrag bearbeiten: Name, Supermarkt und Link.
+create or replace function public.update_item(p_item_id bigint, p_name text, p_store text, p_link text)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  fid uuid := public.require_family();
+  new_name text := public.nice_name(p_name, 60);
+  k text := public.name_key(p_name);
+  s text;
+  l text := public.clean_link(p_link);
+  old_key text;
+begin
+  if k = '' then raise exception 'Der Name darf nicht leer sein.'; end if;
+  select name_key into old_key from public.items where id = p_item_id and family_id = fid;
+  if old_key is null then raise exception 'Diesen Eintrag gibt es nicht mehr.'; end if;
+  if exists (select 1 from public.items
+              where family_id = fid and name_key = k and not done and id <> p_item_id) then
+    raise exception '% steht schon auf der Liste.', new_name;
+  end if;
+  s := public.remember_store(fid, p_store);
+  update public.items set name = new_name, name_key = k, store = s, link = l
+   where id = p_item_id and family_id = fid;
+  -- Gedächtnis: neue Schreibweise merken (bei gleichem Wort wird sie korrigiert)
+  insert into public.memory (family_id, name, name_key, last_store)
+  values (fid, new_name, k, s)
+  on conflict (family_id, name_key) do update set
+    name = excluded.name,
+    last_store = coalesce(excluded.last_store, public.memory.last_store);
+  return json_build_object('name', new_name, 'store', s, 'link', l);
+end;
+$$;
+
+create or replace function public.rename_family(p_name text)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  fid uuid := public.require_family();
+  fname text := public.clean_text(p_name, 40);
+begin
+  if fname = '' then raise exception 'Bitte gib einen Namen für die Familie ein.'; end if;
+  update public.families set name = fname where id = fid;
+  return json_build_object('name', fname);
+end;
+$$;
+
+-- Erledigte Einträge verschwinden mit Wochenbeginn (Montag 0:00 Uhr, österreichische Zeit).
+create or replace function public.clear_old_done()
+returns void language plpgsql security definer set search_path = public as $$
+declare fid uuid := public.require_family();
+begin
+  delete from public.items
+   where family_id = fid and done
+     and coalesce(done_at, created_at)
+         < (date_trunc('week', now() at time zone 'Europe/Vienna') at time zone 'Europe/Vienna');
+end;
+$$;
+
 -- --- Rechte: nur angemeldete Konten dürfen die App-Funktionen aufrufen -------------
 
 revoke execute on function public.remember_store(uuid, text) from public, anon, authenticated;
@@ -371,7 +442,9 @@ begin
   foreach fn in array array[
     'create_family(text)', 'join_family(text)', 'leave_family()', 'add_item(text, text)',
     'add_items(jsonb)', 'set_item_store(bigint, text)', 'set_item_done(bigint, boolean)',
-    'delete_item(bigint)', 'clear_done()', 'delete_memory(bigint)', 'require_family()'
+    'delete_item(bigint)', 'clear_done()', 'delete_memory(bigint)', 'require_family()',
+    'update_item(bigint, text, text, text)', 'rename_family(text)', 'clear_old_done()',
+    'clean_link(text)'
   ] loop
     execute format('revoke execute on function public.%s from public, anon', fn);
     execute format('grant execute on function public.%s to authenticated', fn);
@@ -384,7 +457,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['items', 'memory', 'profiles'] loop
+  foreach t in array array['items', 'memory', 'profiles', 'families'] loop
     if not exists (
       select 1 from pg_publication_tables
        where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

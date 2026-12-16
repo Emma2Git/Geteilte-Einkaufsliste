@@ -1,6 +1,6 @@
 // Oberfläche der geteilten Einkaufsliste (GitHub Pages + Supabase).
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
-import { parseShoppingText, nameKey as key } from "./parser.js";
+import { parseShoppingText, tidyItems, nameKey as key } from "./parser.js";
 
 const $ = (sel) => document.querySelector(sel);
 const configured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -82,8 +82,28 @@ async function boot() {
   if (!state.family) return show("view-family");
   show("view-list");
   $("#family-name").textContent = state.family.name;
+  // Erledigtes aus der Vorwoche aufräumen (ab Montag 0:00 Uhr)
+  await rpc("clear_old_done").catch(() => {});
   await refresh();
   startEvents();
+}
+
+// Beginn der aktuellen Woche (Montag 0:00 Uhr, Uhrzeit des Geräts)
+function startOfWeek() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d;
+}
+
+// Nur echte Web-Links anzeigen
+function safeLink(link) {
+  try {
+    const url = new URL(link);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 let refreshing = null;
@@ -96,17 +116,26 @@ async function refresh() {
   }
   refreshing = (async () => {
     const fid = state.family.id;
-    const [items, memory, stores, members] = await Promise.all([
-      db.from("items").select("id, name, store, done, created_at, profiles(display_name)")
+    const [items, memory, stores, members, family] = await Promise.all([
+      db.from("items").select("id, name, store, link, done, done_at, created_at, profiles(display_name)")
         .eq("family_id", fid).order("done").order("id", { ascending: false }),
       db.from("memory").select("id, name, use_count, last_store")
         .eq("family_id", fid).order("use_count", { ascending: false }).order("name"),
       db.from("stores").select("name").eq("family_id", fid).order("name"),
       db.from("profiles").select("display_name").eq("family_id", fid).order("display_name"),
+      db.from("families").select("name").eq("id", fid).single(),
     ]);
     const failed = [items, memory, stores, members].find((r) => r.error);
     if (failed) throw failed.error;
-    state.items = items.data.map((i) => ({ ...i, added_by: i.profiles?.display_name ?? null }));
+    if (family.data?.name) {
+      state.family.name = family.data.name;
+      $("#family-name").textContent = family.data.name;
+    }
+    // Erledigtes aus der Vorwoche nicht mehr anzeigen
+    const weekStart = startOfWeek();
+    state.items = items.data
+      .filter((i) => !i.done || new Date(i.done_at ?? i.created_at) >= weekStart)
+      .map((i) => ({ ...i, added_by: i.profiles?.display_name ?? null }));
     state.memory = memory.data;
     state.stores = stores.data.map((s) => s.name);
     state.members = members.data.map((m) => m.display_name);
@@ -139,6 +168,7 @@ function startEvents() {
     .on("postgres_changes", { event: "*", schema: "public", table: "items" }, scheduleRefresh)
     .on("postgres_changes", { event: "*", schema: "public", table: "memory" }, scheduleRefresh)
     .on("postgres_changes", { event: "*", schema: "public", table: "profiles" }, scheduleRefresh)
+    .on("postgres_changes", { event: "*", schema: "public", table: "families" }, scheduleRefresh)
     .subscribe((status) => {
       if (status === "SUBSCRIBED") scheduleRefresh();
     });
@@ -299,6 +329,20 @@ function renderItem(item) {
       el("span", { class: "item-name" }, item.name),
       item.added_by ? el("span", { class: "item-sub" }, `von ${item.added_by}`) : null,
     ),
+    item.link && safeLink(item.link)
+      ? el(
+          "a",
+          {
+            class: "link-btn",
+            href: safeLink(item.link),
+            target: "_blank",
+            rel: "noopener noreferrer",
+            "aria-label": `Link zu ${item.name} öffnen`,
+            title: item.link,
+          },
+          "🔗",
+        )
+      : null,
     storeButton,
   );
 }
@@ -387,12 +431,14 @@ async function addItem(name) {
   }
 }
 
-// --- Eintrag bearbeiten: Supermarkt -----------------------------------------
+// --- Eintrag bearbeiten: Name, Supermarkt, Link ----------------------------
 function openItem(item) {
   state.editingItem = item;
-  $("#item-title").textContent = item.name;
+  $("#item-name").value = item.name;
   $("#item-meta").textContent = item.added_by ? `Hinzugefügt von ${item.added_by}` : "";
   $("#item-store").value = item.store || "";
+  $("#item-link").value = item.link || "";
+  $("#item-error").textContent = "";
   const chips = $("#store-chips");
   chips.replaceChildren(
     ...state.stores.map((s) =>
@@ -405,12 +451,18 @@ function openItem(item) {
 $("#form-item").addEventListener("submit", async (e) => {
   e.preventDefault();
   const item = state.editingItem;
-  $("#dlg-item").close();
+  $("#item-error").textContent = "";
   try {
-    await rpc("set_item_store", { p_item_id: item.id, p_store: $("#item-store").value.trim() || null });
+    await rpc("update_item", {
+      p_item_id: item.id,
+      p_name: $("#item-name").value,
+      p_store: $("#item-store").value.trim() || null,
+      p_link: $("#item-link").value.trim() || null,
+    });
+    $("#dlg-item").close();
     refresh();
   } catch (error) {
-    toast(error.message);
+    $("#item-error").textContent = error.message; // Dialog bleibt offen zum Ausbessern
   }
 });
 
@@ -509,9 +561,10 @@ async function understand(text) {
   try {
     const { data, error } = await db.functions.invoke("parse-shopping", { body: { text } });
     if (!error && Array.isArray(data?.items)) {
-      return data.items
+      const items = data.items
         .map((i) => ({ name: String(i.name ?? "").trim(), store: i.store ? String(i.store).trim() : null }))
         .filter((i) => i.name);
+      return tidyItems(items, state.stores);
     }
   } catch {
     // KI nicht erreichbar – weiter mit der einfachen Erkennung
@@ -590,12 +643,24 @@ $("#voice-add").addEventListener("click", async () => {
 // --- Einstellungen -------------------------------------------------------------
 function openSettings() {
   $("#me-name").textContent = state.me.displayName;
-  $("#settings-family").textContent = state.family.name;
+  $("#settings-family").value = state.family.name;
   $("#settings-code").textContent = state.family.code;
   $("#settings-members").textContent = state.members.join(", ");
   renderMemoryChips();
   $("#dlg-settings").showModal();
 }
+$("#form-family-name").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const res = await rpc("rename_family", { p_name: $("#settings-family").value });
+    state.family.name = res.name;
+    $("#family-name").textContent = res.name;
+    toast("Familienname geändert");
+  } catch (error) {
+    toast(error.message);
+  }
+});
+
 function renderMemoryChips() {
   const box = $("#memory-chips");
   if (!state.memory.length) {

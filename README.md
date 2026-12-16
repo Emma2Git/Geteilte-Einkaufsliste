@@ -10,7 +10,9 @@ Die Seite läuft kostenlos auf **GitHub Pages**, die Daten liegen kostenlos bei 
 - **Gemeinsame Liste:** Alle in der Familie sehen dieselbe Liste. Änderungen erscheinen sofort bei allen.
 - **Gedächtnis („Gehirn“):** Jedes Produkt, das jemals auf der Liste war, wird gemerkt, und zwar **nur einmal**, egal ob `Gurke`, `gurke` oder `GURKE`. Beim Tippen erscheinen darüber kleine Vorschläge. Tippfehler kann man unter ⚙️ → Gedächtnis löschen.
 - **Keine Doppelten:** Was schon offen auf der Liste steht, wird nicht noch einmal hinzugefügt. War es abgehakt, wird es einfach wieder offen.
-- **Supermarkt (optional):** Nach dem Hinzufügen erscheint „Supermarkt wählen“, oder man tippt auf „+ Supermarkt“. Die Liste wird nach Supermärkten gruppiert.
+- **Bearbeiten:** Auf einen Eintrag tippen, dann kann man den **Namen** ändern, einen **Supermarkt** wählen (optional) und einen **Link** einfügen (optional, z.B. zu einem Rezept). Die Liste wird nach Supermärkten gruppiert.
+- **Erledigtes räumt sich selbst auf:** Abgehakte Einträge verschwinden mit Wochenbeginn (Montag 0:00 Uhr).
+- **Familienname** lässt sich unter ⚙️ ändern.
 - **Sprachfunktion 🎤:** z.B. *„Ich brauche Butter vom Spar, Cornflakes und Schinken“*. Daraus wird Butter → Spar, Cornflakes und Schinken ohne Supermarkt. Mit KI (Claude) klappt das auch bei komplizierten Sätzen, ohne KI gibt es eine einfachere Erkennung.
 
 ---
@@ -43,7 +45,7 @@ Die Seite läuft kostenlos auf **GitHub Pages**, die Daten liegen kostenlos bei 
 3. Bei jeder Änderung im Hauptzweig `main` wird die Seite automatisch veröffentlicht (Reiter **Actions** zeigt den Fortschritt).
    Die Adresse ist dann: **https://emma2git.github.io/Geteilte-Einkaufsliste/**
 
-**Als App aufs Handy:** Seite im Browser öffnen → Teilen/Menü → „Zum Startbildschirm hinzufügen“.
+**Als App aufs Handy:** Seite im Browser öffnen → Teilen/Menü → „Zum Home-Bildschirm“ bzw. „Zum Startbildschirm hinzufügen“.
 
 ### 6. KI-Sprachfunktion (optional)
 Ohne diesen Schritt funktioniert die Sprachfunktion mit der einfacheren Erkennung.
@@ -60,7 +62,7 @@ Nur angemeldete Mitglieder einer Familie können die KI benutzen.
 
 - **Supabase kostenlos:** Ein kostenloses Projekt wird pausiert, wenn es etwa eine Woche lang gar nicht benutzt wurde. Dann im Supabase-Dashboard auf „Restore“ klicken, die Daten bleiben erhalten.
 - **Spracherkennung** braucht einen Browser, der das kann: am besten Chrome (Android) oder Safari (iPhone). Sonst kann man den Satz eintippen.
-- **Datenbank-Update:** `supabase/schema.sql` kann jederzeit nochmal ausgeführt werden, es geht nichts verloren.
+- **Datenbank-Update:** Nach einem Update der App den ganzen Inhalt von `supabase/schema.sql` nochmal im SQL Editor ausführen. Es geht nichts verloren.
 
 ## Technik
 
