@@ -7,7 +7,11 @@
   <title>Geteilte Einkaufsliste</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Einkauf">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -102,15 +106,22 @@
   <!-- Hinweis unten -->
   <div id="toast" class="toast" hidden></div>
 
-  <!-- Eintrag bearbeiten (Supermarkt) -->
+  <!-- Eintrag bearbeiten: Name, Supermarkt, Link -->
   <dialog id="dlg-item" class="sheet">
     <form method="dialog" id="form-item">
-      <h2 id="item-title"></h2>
+      <h2>Eintrag bearbeiten</h2>
       <p class="muted small" id="item-meta"></p>
+      <label>Name
+        <input name="name" id="item-name" required maxlength="60" autocomplete="off">
+      </label>
       <label>Supermarkt (optional)
         <input name="store" id="item-store" placeholder="z.B. Spar, Billa, Hofer" maxlength="40" autocomplete="off">
       </label>
       <div class="chips" id="store-chips"></div>
+      <label>Link (optional)
+        <input name="link" id="item-link" type="text" inputmode="url" placeholder="z.B. https://… zu Rezept oder Produkt" maxlength="500" autocomplete="off" autocapitalize="none">
+      </label>
+      <p class="error" id="item-error" role="alert"></p>
       <div class="sheet-actions">
         <button class="danger" type="button" data-action="delete-item">Löschen</button>
         <span class="spacer"></span>
@@ -145,7 +156,10 @@
       <h2>Einstellungen</h2>
       <p class="muted small">Angemeldet als <strong id="me-name"></strong></p>
       <h3>Familie</h3>
-      <p><strong id="settings-family"></strong></p>
+      <form id="form-family-name" class="inline-form">
+        <input name="name" id="settings-family" required maxlength="40" aria-label="Name der Familie">
+        <button class="secondary small-btn" type="submit">Umbenennen</button>
+      </form>
       <p class="small">Familien-Code zum Einladen:</p>
       <div class="code-box">
         <code id="settings-code"></code>
