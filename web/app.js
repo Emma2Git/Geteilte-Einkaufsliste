@@ -319,6 +319,21 @@ boot();
 });
 
 // --- Liste anzeigen ------------------------------------------------------------
+// ABC-Sortierung: wird pro Gerät gemerkt. Ausgeschaltet gilt wieder die
+// ursprüngliche Reihenfolge (neueste Einträge oben).
+const SORT_KEY = "einkaufsliste-abc-sortierung";
+let sortAbc = localStorage.getItem(SORT_KEY) === "1";
+
+function abc(items) {
+  return sortAbc ? [...items].sort((a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" })) : items;
+}
+
+$("#sort-btn").addEventListener("click", () => {
+  sortAbc = !sortAbc;
+  localStorage.setItem(SORT_KEY, sortAbc ? "1" : "0");
+  renderList();
+});
+
 function renderList() {
   const list = $("#list");
   list.replaceChildren();
@@ -326,6 +341,10 @@ function renderList() {
   const done = state.items.filter((i) => i.done);
 
   $("#empty").hidden = state.items.length > 0;
+  $("#sort-row").hidden = state.items.length < 2;
+  const sortBtn = $("#sort-btn");
+  sortBtn.setAttribute("aria-pressed", String(sortAbc));
+  sortBtn.textContent = sortAbc ? "↩ Wie vorher" : "🔤 A–Z sortieren";
   $("#clear-done").hidden = done.length === 0;
   $("#list-count").textContent =
     open.length === 0 ? "Alles erledigt" : open.length === 1 ? "1 Sache offen" : `${open.length} Sachen offen`;
@@ -341,11 +360,11 @@ function renderList() {
   const showTitles = names.length > 1 || names[0] !== "";
   for (const name of names) {
     if (showTitles) list.append(el("div", { class: "group-title" }, name || "Ohne Supermarkt"));
-    list.append(el("div", { class: "group" }, groups.get(name).map(renderItem)));
+    list.append(el("div", { class: "group" }, abc(groups.get(name)).map(renderItem)));
   }
   if (done.length) {
     list.append(el("div", { class: "group-title" }, "Erledigt"));
-    list.append(el("div", { class: "group" }, done.map(renderItem)));
+    list.append(el("div", { class: "group" }, abc(done).map(renderItem)));
   }
 }
 

@@ -4,6 +4,13 @@
 // Angezeigt wird alles, was neuer ist als das, was man zuletzt gesehen hat.
 export const NEUIGKEITEN = [
   {
+    version: 5,
+    datum: "17.12.2026",
+    punkte: [
+      "Nach dem ABC sortieren: Oben über der Liste auf „🔤 A–Z sortieren“ tippen. Mit „↩ Wie vorher“ kommt die alte Reihenfolge zurück.",
+    ],
+  },
+  {
     version: 4,
     datum: "16.12.2026",
     punkte: [

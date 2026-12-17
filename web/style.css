@@ -93,6 +93,12 @@ form > .primary, form > .secondary { width: 100%; margin-top: 0.25rem; }
 .icon-btn { background: var(--card); font-size: 1.2rem; padding: 0.45rem 0.6rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
 
 .list { padding: 0 0.75rem; }
+.sort-row { display: flex; justify-content: flex-end; padding: 0 1rem 0.5rem; }
+.sort-btn {
+  font-size: 0.85rem; padding: 0.35rem 0.8rem; border-radius: 999px;
+  background: var(--card); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+.sort-btn[aria-pressed="true"] { background: var(--green-soft); color: var(--green-dark); }
 .group-title {
   font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
   color: var(--muted); margin: 1rem 0.25rem 0.35rem;
