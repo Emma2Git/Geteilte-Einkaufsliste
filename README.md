@@ -47,12 +47,15 @@ Die Seite läuft kostenlos auf **GitHub Pages**, die Daten liegen kostenlos bei 
 
 **Als App aufs Handy:** Seite im Browser öffnen → Teilen/Menü → „Zum Home-Bildschirm“ bzw. „Zum Startbildschirm hinzufügen“.
 
-### 6. KI-Sprachfunktion (optional)
-Ohne diesen Schritt funktioniert die Sprachfunktion mit der einfacheren Erkennung.
+### 6. KI-Sprachfunktion (optional, gratis)
+Ohne diesen Schritt funktioniert die Sprachfunktion mit der einfacheren Erkennung. Die KI ist Gemini von Google und im kostenlosen Kontingent gratis. Im Gratis-Zugang darf Google die gesendeten Sätze zur Verbesserung seiner Produkte verwenden.
 
-1. Einen API-Schlüssel auf [platform.claude.com](https://platform.claude.com) erstellen (kostet pro Nutzung ein paar Cent-Bruchteile).
-2. In Supabase links auf **Edge Functions** → **Secrets**: neues Secret `ANTHROPIC_API_KEY` mit dem Schlüssel anlegen.
-3. **Edge Functions** → **Deploy a new function** → **Via Editor**: Name `parse-shopping`, den Inhalt von [`supabase/functions/parse-shopping/index.ts`](supabase/functions/parse-shopping/index.ts) hineinkopieren und **Deploy** klicken.
+1. Auf [aistudio.google.com](https://aistudio.google.com) mit einem Google-Konto anmelden, links auf **Get API key** → **Create API key** klicken und den Schlüssel kopieren (keine Zahlungsdaten nötig).
+2. In Supabase links auf **Edge Functions** → **Secrets**: neues Secret `GEMINI_API_KEY` mit dem Schlüssel anlegen.
+3. **Edge Functions** → **Deploy a new function** → **Via Editor**: Name `parse-shopping`, den Inhalt von [`supabase/functions/parse-shopping/index.ts`](supabase/functions/parse-shopping/index.ts) hineinkopieren und **Deploy** klicken. Gibt es die Funktion schon: sie öffnen, **Code** wählen, Inhalt ersetzen, **Deploy updates**.
+4. Bei der Funktion unter **Details** den Schalter **Verify JWT** ausschalten und speichern. Die Funktion prüft selbst, ob jemand angemeldet ist.
+
+Die Funktion sucht sich selbst ein passendes Gemini-Modell aus (zuerst „Flash-Lite“, das das größte Gratis-Kontingent hat). Ist das Tageskontingent aufgebraucht, nimmt die App automatisch die einfache Erkennung.
 
 Nur angemeldete Mitglieder einer Familie können die KI benutzen.
 
@@ -69,5 +72,5 @@ Nur angemeldete Mitglieder einer Familie können die KI benutzen.
 - `web/`: die Seite (HTML, CSS, JavaScript, ohne Build-Schritt), wird über `.github/workflows/pages.yml` auf GitHub Pages veröffentlicht
 - `web/vendor/supabase.js`: Supabase-Bibliothek (lokale Kopie, `npm run vendor` aktualisiert sie)
 - `supabase/schema.sql`: Tabellen, Zugriffsregeln (jeder sieht nur die eigene Familie) und alle Funktionen zum Ändern der Liste
-- `supabase/functions/parse-shopping/`: Sprachfunktion mit Claude (Modell `claude-opus-5-5`)
+- `supabase/functions/parse-shopping/`: Sprachfunktion mit Google Gemini (Modell wird automatisch gewählt)
 - Tests: `npm test`

@@ -4,13 +4,12 @@
 //   "Ich brauche Butter vom Spar, Cornflakes und Schinken"
 // eine Liste: [{name: "Butter", store: "Spar"}, {name: "Cornflakes", store: null}, ...]
 //
-// Braucht das Secret ANTHROPIC_API_KEY (Supabase → Edge Functions → Secrets).
-import Anthropic from "npm:@anthropic-ai/sdk@1.20.0";
-import { betaZodOutputFormat } from "npm:@anthropic-ai/sdk@1.20.0/helpers/beta/zod";
-import { z } from "npm:zod@4.6.7";
+// Benutzt die KI "Gemini" von Google (kostenloser Zugang über Google AI Studio).
+// Braucht das Secret GEMINI_API_KEY (Supabase → Edge Functions → Secrets).
+// Optional: GEMINI_MODEL, um ein bestimmtes Modell zu erzwingen.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const MODEL = Deno.env.get("CLAUDE_MODEL") ?? "claude-opus-5-5";
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -18,9 +17,24 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const ShoppingSchema = z.object({
-  items: z.array(z.object({ name: z.string(), store: z.string().nullable() })),
-});
+// So soll die Antwort der KI aussehen.
+const RESPONSE_SCHEMA = {
+  type: "object",
+  properties: {
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          store: { type: ["string", "null"] },
+        },
+        required: ["name", "store"],
+      },
+    },
+  },
+  required: ["items"],
+};
 
 const SYSTEM_PROMPT = `Du hilfst einer Familie in Österreich mit ihrer gemeinsamen Einkaufsliste.
 Du bekommst einen gesprochenen oder getippten Satz (oft per Spracherkennung: ohne Satzzeichen, mit kleinen Hör-Fehlern) und machst daraus eine Liste von Produkten.
@@ -64,9 +78,8 @@ Deno.serve(async (req) => {
     .from("profiles").select("family_id").eq("id", userData.user.id).single();
   if (!profile?.family_id) return json({ error: "Du bist noch in keiner Familie." }, 403);
 
-  if (!Deno.env.get("ANTHROPIC_API_KEY")) {
-    return json({ error: "KI ist nicht eingerichtet (ANTHROPIC_API_KEY fehlt)." }, 503);
-  }
+  const apiKey = Deno.env.get("GEMINI_API_KEY");
+  if (!apiKey) return json({ error: "KI ist nicht eingerichtet (GEMINI_API_KEY fehlt)." }, 503);
 
   const body = await req.json().catch(() => ({}));
   const text = String(body.text ?? "").replace(/\s+/g, " ").trim().slice(0, 1000);
@@ -81,34 +94,113 @@ Deno.serve(async (req) => {
     `Bekannte Produkte: ${(memory ?? []).map((m) => m.name).join(", ") || "(noch keine)"}\n` +
     `Bekannte Supermärkte: ${(stores ?? []).map((s) => s.name).join(", ") || "(noch keine)"}`;
 
-  const anthropic = new Anthropic();
+  let models: string[];
   try {
-    const response = await anthropic.beta.messages.parse({
-      model: MODEL,
-      max_tokens: 4000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "low", format: betaZodOutputFormat(ShoppingSchema) },
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: `${context}\n\nText:\n${text}` }],
-    });
-    if (response.stop_reason === "refusal" || !response.parsed_output) {
-      return json({ error: "Die KI konnte den Satz nicht verstehen." }, 502);
-    }
-    return json({ items: response.parsed_output.items });
+    models = await pickModels(apiKey);
   } catch (error) {
-    if (error instanceof Anthropic.AuthenticationError) {
-      console.error("API-Schlüssel ungültig");
-      return json({ error: "Der KI-Schlüssel ist ungültig." }, 502);
-    }
-    if (error instanceof Anthropic.RateLimitError) {
-      return json({ error: "Die KI ist gerade überlastet. Bitte gleich nochmal versuchen." }, 429);
-    }
-    if (error instanceof Anthropic.APIError) {
-      console.error(`Claude-Fehler ${error.status}: ${error.message}`);
-    } else {
-      console.error(error);
-    }
+    console.error(error);
+    if (error instanceof KeyError) return json({ error: "Der KI-Schlüssel ist ungültig." }, 502);
     return json({ error: "Die KI ist gerade nicht erreichbar." }, 502);
   }
+
+  // Modelle der Reihe nach probieren: ist eines überlastet oder sein
+  // Gratis-Kontingent aufgebraucht, kommt das nächste dran.
+  let lastStatus = 502;
+  for (const model of models) {
+    const res = await fetch(`${GEMINI}/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: `${context}\n\nText:\n${text}` }] }],
+        generationConfig: {
+          temperature: 0,
+          responseMimeType: "application/json",
+          responseJsonSchema: RESPONSE_SCHEMA,
+        },
+      }),
+    }).catch((error) => {
+      console.error(`${model}: ${error}`);
+      return null;
+    });
+    if (!res) continue;
+    if (!res.ok) {
+      lastStatus = res.status;
+      const errText = await res.text();
+      console.error(`${model}: Fehler ${res.status} ${errText.slice(0, 300)}`);
+      if (res.status === 401 || /API.?key/i.test(errText)) {
+        return json({ error: "Der KI-Schlüssel ist ungültig." }, 502);
+      }
+      continue;
+    }
+    const items = readItems(await res.json().catch(() => null));
+    if (items) return json({ items });
+    console.error(`${model}: Antwort nicht lesbar`);
+  }
+  if (lastStatus === 429) {
+    return json({ error: "Das Gratis-Kontingent der KI ist für heute aufgebraucht." }, 429);
+  }
+  return json({ error: "Die KI ist gerade nicht erreichbar." }, 502);
 });
+
+// Liest die Produktliste aus der Antwort von Gemini.
+function readItems(data: any): { name: string; store: string | null }[] | null {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return null;
+  const raw = parts.filter((p: any) => !p.thought && typeof p.text === "string").map((p: any) => p.text).join("");
+  try {
+    const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+    if (!Array.isArray(parsed?.items)) return null;
+    return parsed.items
+      .map((i: any) => ({
+        name: String(i?.name ?? "").trim(),
+        store: i?.store ? String(i.store).trim() : null,
+      }))
+      .filter((i: { name: string }) => i.name);
+  } catch {
+    return null;
+  }
+}
+
+class KeyError extends Error {}
+
+// Google bringt laufend neue Modelle heraus. Statt einen Namen fest einzutragen,
+// fragen wir Google, welche "Flash"-Modelle es gibt, und nehmen die schnellen,
+// günstigen zuerst ("Flash-Lite" hat das größte Gratis-Kontingent).
+let cachedModels: { list: string[]; at: number } | null = null;
+
+async function pickModels(apiKey: string): Promise<string[]> {
+  const forced = Deno.env.get("GEMINI_MODEL");
+  if (forced) return [forced.startsWith("models/") ? forced : `models/${forced}`];
+  if (cachedModels && Date.now() - cachedModels.at < 6 * 60 * 60 * 1000) return cachedModels.list;
+
+  const res = await fetch(`${GEMINI}/models?pageSize=1000`, { headers: { "x-goog-api-key": apiKey } });
+  if (res.status === 400 || res.status === 401 || res.status === 403) {
+    throw new KeyError(`Modell-Liste: Fehler ${res.status} ${(await res.text()).slice(0, 300)}`);
+  }
+  if (!res.ok) throw new Error(`Modell-Liste: Fehler ${res.status}`);
+  const data = await res.json();
+  const list = rankModels(
+    (data.models ?? [])
+      .filter((m: any) => (m.supportedGenerationMethods ?? []).includes("generateContent"))
+      .map((m: any) => String(m.name)),
+  );
+  if (!list.length) throw new Error("Keine passenden Gemini-Modelle gefunden");
+  cachedModels = { list, at: Date.now() };
+  return list;
+}
+
+export function rankModels(names: string[]): string[] {
+  const version = (n: string) => Number(n.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] ?? 0);
+  const unstable = (n: string) => /preview|exp|experimental|latest|\d{2}-\d{2}$|-\d{3}$/.test(n) ? 1 : 0;
+  const kind = (n: string) => (/flash-lite/.test(n) ? 0 : 1);
+  const usable = names.filter((n) =>
+    /^models\/gemini-[\d.]+-flash(-lite)?(-[\w.-]+)?$/.test(n) &&
+    !/image|audio|tts|live|thinking|native|embedding|robotics|computer/.test(n)
+  );
+  return usable
+    .sort((a, b) =>
+      unstable(a) - unstable(b) || kind(a) - kind(b) || version(b) - version(a) || a.length - b.length
+    )
+    .slice(0, 4);
+}
