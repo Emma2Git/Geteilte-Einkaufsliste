@@ -44,7 +44,7 @@ Die Seite läuft kostenlos auf **GitHub Pages**, die Daten liegen kostenlos bei 
 1. Im GitHub-Repository auf **Settings** → **Pages**.
 2. Bei **Source** „**GitHub Actions**“ auswählen.
 3. Bei jeder Änderung im Hauptzweig `main` wird die Seite automatisch veröffentlicht (Reiter **Actions** zeigt den Fortschritt).
-   Die Adresse ist dann: **https://emma2git.github.io/Geteilte-Einkaufsliste/**
+   Die Adresse ist dann: **https://emma2git.github.io/einkauf/**
 
 **Als App aufs Handy:** Seite im Browser öffnen → Teilen/Menü → „Zum Home-Bildschirm“ bzw. „Zum Startbildschirm hinzufügen“.
 
