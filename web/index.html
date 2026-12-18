@@ -81,11 +81,11 @@
         <div class="family-name" id="family-name"></div>
         <div class="muted small" id="list-count"></div>
       </div>
-      <button class="icon-btn" type="button" data-action="open-settings" aria-label="Einstellungen">⚙️</button>
+      <button class="icon-btn" type="button" data-action="open-settings" aria-label="Einstellungen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9.97 4.68 L10.05 1.99 L13.95 1.99 L14.03 4.68 L15.74 5.39 L17.70 3.54 L20.46 6.30 L18.61 8.26 L19.32 9.97 L22.01 10.05 L22.01 13.95 L19.32 14.03 L18.61 15.74 L20.46 17.70 L17.70 20.46 L15.74 18.61 L14.03 19.32 L13.95 22.01 L10.05 22.01 L9.97 19.32 L8.26 18.61 L6.30 20.46 L3.54 17.70 L5.39 15.74 L4.68 14.03 L1.99 13.95 L1.99 10.05 L4.68 9.97 L5.39 8.26 L3.54 6.30 L6.30 3.54 L8.26 5.39Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
     </header>
 
     <div class="sort-row" id="sort-row" hidden>
-      <button class="sort-btn" type="button" id="sort-btn" aria-pressed="false">🔤 A–Z sortieren</button>
+      <button class="sort-btn" type="button" id="sort-btn" aria-pressed="false">A–Z sortieren</button>
     </div>
     <section id="list" class="list" aria-live="polite"></section>
     <div id="empty" class="empty" hidden>
@@ -99,7 +99,7 @@
     <footer class="composer">
       <div id="suggestions" class="suggestions" aria-label="Vorschläge"></div>
       <form id="form-add" class="add-row" autocomplete="off">
-        <button class="mic-btn" type="button" data-action="open-voice" aria-label="Einkaufsliste sprechen">🎤</button>
+        <button class="mic-btn" type="button" data-action="open-voice" aria-label="Einkaufsliste sprechen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5M8.5 21.5h7"/></svg></button>
         <input id="add-input" name="name" placeholder="Was brauchen wir?" maxlength="60" enterkeyhint="done" autocomplete="off">
         <button class="add-btn" type="submit" aria-label="Hinzufügen">＋</button>
       </form>
@@ -139,7 +139,7 @@
     <div>
       <h2>Einkaufsliste sprechen</h2>
       <p class="muted small" id="voice-hint">Drück auf das Mikrofon und sag, was du brauchst – z.B. „Ich brauche Butter vom Spar, Cornflakes und Schinken“.</p>
-      <button type="button" class="big-mic" id="voice-record" aria-label="Aufnahme starten">🎤</button>
+      <button type="button" class="big-mic" id="voice-record" aria-label="Aufnahme starten"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5M8.5 21.5h7"/></svg></button>
       <p class="center-text small" id="voice-status">Bitte sprich jetzt deine Einkaufsliste</p>
       <textarea id="voice-text" rows="3" placeholder="Hier erscheint, was du sagst. Du kannst es auch eintippen oder ausbessern."></textarea>
       <div id="voice-result" class="voice-result" hidden></div>

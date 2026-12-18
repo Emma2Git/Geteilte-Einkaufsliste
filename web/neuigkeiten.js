@@ -4,6 +4,11 @@
 // Angezeigt wird alles, was neuer ist als das, was man zuletzt gesehen hat.
 export const NEUIGKEITEN = [
   {
+    version: 7,
+    datum: "18.12.2026",
+    punkte: ["Neue, schlichtere Symbole für Einstellungen, Mikrofon und Links."],
+  },
+  {
     version: 6,
     datum: "18.12.2026",
     punkte: [

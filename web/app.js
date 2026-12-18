@@ -354,7 +354,7 @@ function renderList() {
   $("#sort-row").hidden = state.items.length < 2;
   const sortBtn = $("#sort-btn");
   sortBtn.setAttribute("aria-pressed", String(sortAbc));
-  sortBtn.textContent = sortAbc ? "↩ Wie vorher" : "🔤 A–Z sortieren";
+  sortBtn.textContent = sortAbc ? "Wie vorher" : "A–Z sortieren";
   $("#clear-done").hidden = done.length === 0;
   $("#list-count").textContent =
     open.length === 0 ? "Alles erledigt" : open.length === 1 ? "1 Sache offen" : `${open.length} Sachen offen`;
@@ -414,11 +414,17 @@ function renderItem(item) {
             "aria-label": `Link zu ${item.name} öffnen`,
             title: item.link,
           },
-          "🔗",
+          linkIcon(),
         )
       : null,
     storeButton,
   );
+}
+
+function linkIcon() {
+  const wrap = document.createElement("span");
+  wrap.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+  return wrap.firstChild;
 }
 
 async function toggleDone(item, row) {

@@ -90,7 +90,11 @@ form > .primary, form > .secondary { width: 100%; margin-top: 0.25rem; }
   background: var(--bg);
 }
 .family-name { font-weight: 700; font-size: 1.2rem; }
-.icon-btn { background: var(--card); font-size: 1.2rem; padding: 0.45rem 0.6rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+.icon { display: block; width: 1em; height: 1em; }
+.icon-btn {
+  background: var(--card); color: var(--text); font-size: 1.4rem; line-height: 1;
+  padding: 0.55rem; box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
 
 .list { padding: 0 0.75rem; }
 .sort-row { display: flex; justify-content: flex-end; padding: 0 1rem 0.5rem; }
@@ -176,7 +180,7 @@ form > .primary, form > .secondary { width: 100%; margin-top: 0.25rem; }
 .add-row { display: flex; gap: 0.5rem; align-items: center; }
 .add-row input { margin: 0; flex: 1; }
 .add-btn { background: var(--green); color: #fff; font-size: 1.4rem; line-height: 1; padding: 0.55rem 0.85rem; }
-.mic-btn { background: var(--card); font-size: 1.3rem; padding: 0.5rem 0.65rem; border: 1px solid var(--line); }
+.mic-btn { background: var(--card); color: var(--text); font-size: 1.35rem; line-height: 1; padding: 0.55rem 0.7rem; border: 1px solid var(--line); }
 
 /* --- Hinweise ------------------------------------------------------------ */
 .toast {
@@ -214,7 +218,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 
 .big-mic {
   display: block; margin: 1rem auto 0.25rem; width: 88px; height: 88px; border-radius: 50%;
-  font-size: 2.2rem; background: var(--green); color: #fff; box-shadow: 0 4px 16px rgba(47,125,79,0.35);
+  font-size: 2.4rem; background: var(--green); color: #fff; box-shadow: 0 4px 16px rgba(47,125,79,0.35);
+  display: grid; place-items: center; padding: 0;
 }
 .big-mic.recording { background: var(--red); animation: pulse 1.2s infinite; }
 @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(192,57,43,0.45); } 50% { box-shadow: 0 0 0 16px rgba(192,57,43,0); } }
@@ -230,8 +235,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .inline-form input { margin: 0; flex: 1 1 auto; min-width: 0; width: auto; font-weight: 600; }
 .inline-form > button { flex: none; width: auto; margin: 0; }
 .link-btn {
-  flex: none; font-size: 1rem; padding: 0.3rem 0.45rem; border-radius: 999px;
-  background: var(--bg); text-decoration: none; line-height: 1;
+  flex: none; font-size: 1.05rem; padding: 0.4rem; border-radius: 999px;
+  background: var(--bg); color: var(--muted); text-decoration: none; line-height: 1;
 }
 
 .news-version { margin-top: 0.75rem; }
