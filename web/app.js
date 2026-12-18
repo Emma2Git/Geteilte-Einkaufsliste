@@ -153,7 +153,7 @@ function safeLink(link) {
 let refreshing = null;
 let refreshAgain = false;
 function loadItems(fid, withPrivate) {
-  const cols = "id, name, store, link, done, done_at, created_at, profiles(display_name)";
+  const cols = "id, name, store, link, done, done_at, created_at, profiles!added_by(display_name)";
   return db.from("items").select(withPrivate ? cols.replace("created_at", "created_at, private_to") : cols)
     .eq("family_id", fid).order("done").order("id", { ascending: false });
 }
