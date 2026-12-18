@@ -39,6 +39,9 @@ create table if not exists public.items (
 create index if not exists items_family_idx on public.items (family_id, done);
 -- Optionaler Link pro Eintrag (z.B. zu einem Rezept oder Produkt)
 alter table public.items add column if not exists link text;
+-- Private Einträge: nur für dieses Familienmitglied sichtbar (leer = für alle)
+alter table public.items add column if not exists private_to uuid
+  references public.profiles (id) on delete cascade;
 
 -- Das "Gehirn": jedes Produkt genau einmal pro Familie (Groß-/Kleinschreibung egal).
 create table if not exists public.memory (
@@ -129,7 +132,8 @@ create policy "eigenes Profil und Familie lesen" on public.profiles
 
 drop policy if exists "Liste der Familie lesen" on public.items;
 create policy "Liste der Familie lesen" on public.items
-  for select to authenticated using (family_id = public.my_family_id());
+  for select to authenticated
+  using (family_id = public.my_family_id() and (private_to is null or private_to = auth.uid()));
 
 drop policy if exists "Gedächtnis der Familie lesen" on public.memory;
 create policy "Gedächtnis der Familie lesen" on public.memory
@@ -239,10 +243,14 @@ end;
 $$;
 
 -- Ein Produkt hinzufügen. Ergebnis: status = 'added' oder 'duplicate'.
-create or replace function public.add_item(p_name text, p_store text default null)
+-- p_private = true: kommt auf die eigene, private Liste (nur für einen selbst sichtbar).
+drop function if exists public.add_item(text, text);
+create or replace function public.add_item(p_name text, p_store text default null,
+                                           p_private boolean default false)
 returns json language plpgsql security definer set search_path = public as $$
 declare
   fid uuid := public.require_family();
+  owner uuid := case when coalesce(p_private, false) then auth.uid() end;
   typed text := public.nice_name(p_name, 60);
   k text := public.name_key(p_name);
   final_name text;
@@ -256,40 +264,50 @@ begin
   select name into final_name from public.memory where family_id = fid and name_key = k;
   final_name := coalesce(final_name, typed);
 
-  -- Steht es schon offen auf der Liste? Dann nicht doppelt.
-  if exists (select 1 from public.items where family_id = fid and name_key = k and not done) then
-    return json_build_object('status', 'duplicate', 'name', final_name);
+  -- Steht es schon offen auf derselben Liste? Dann nicht doppelt.
+  if exists (select 1 from public.items
+              where family_id = fid and name_key = k and not done
+                and private_to is not distinct from owner) then
+    return json_build_object('status', 'duplicate', 'name', final_name, 'private', owner is not null);
   end if;
 
   s := public.remember_store(fid, p_store);
 
-  insert into public.memory (family_id, name, name_key, last_store)
-  values (fid, final_name, k, s)
-  on conflict (family_id, name_key) do update set
-    use_count  = public.memory.use_count + 1,
-    last_used  = now(),
-    last_store = coalesce(excluded.last_store, public.memory.last_store);
+  -- Private Produkte kommen nicht ins gemeinsame Gedächtnis (sonst sähen die
+  -- anderen sie als Vorschlag).
+  if owner is null then
+    insert into public.memory (family_id, name, name_key, last_store)
+    values (fid, final_name, k, s)
+    on conflict (family_id, name_key) do update set
+      use_count  = public.memory.use_count + 1,
+      last_used  = now(),
+      last_store = coalesce(excluded.last_store, public.memory.last_store);
+  end if;
 
-  -- Steht es abgehakt auf der Liste? Dann wieder offen statt doppelt.
+  -- Steht es abgehakt auf derselben Liste? Dann wieder offen statt doppelt.
   select id into existing_id from public.items
-   where family_id = fid and name_key = k and done limit 1;
+   where family_id = fid and name_key = k and done
+     and private_to is not distinct from owner
+   limit 1;
   if existing_id is not null then
     update public.items
        set done = false, done_at = null, store = s, added_by = auth.uid(), created_at = now()
      where id = existing_id;
     new_id := existing_id;
   else
-    insert into public.items (family_id, name, name_key, store, added_by)
-    values (fid, final_name, k, s, auth.uid())
+    insert into public.items (family_id, name, name_key, store, added_by, private_to)
+    values (fid, final_name, k, s, auth.uid(), owner)
     returning id into new_id;
   end if;
 
-  return json_build_object('status', 'added', 'id', new_id, 'name', final_name, 'store', s);
+  return json_build_object('status', 'added', 'id', new_id, 'name', final_name, 'store', s,
+                           'private', owner is not null);
 end;
 $$;
 
 -- Mehrere Produkte auf einmal (Sprachfunktion). p_items = [{"name": ..., "store": ...}, ...]
-create or replace function public.add_items(p_items jsonb)
+drop function if exists public.add_items(jsonb);
+create or replace function public.add_items(p_items jsonb, p_private boolean default false)
 returns json language plpgsql security definer set search_path = public as $$
 declare
   entry jsonb;
@@ -300,7 +318,7 @@ begin
   perform public.require_family();
   for entry in select value from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) limit 50 loop
     continue when public.name_key(entry ->> 'name') = '';
-    r := public.add_item(entry ->> 'name', entry ->> 'store');
+    r := public.add_item(entry ->> 'name', entry ->> 'store', p_private);
     if r ->> 'status' = 'added' then
       added := added || jsonb_build_array(r::jsonb);
     else
@@ -318,7 +336,7 @@ declare
   s text := public.remember_store(fid, p_store);
   k text;
 begin
-  update public.items set store = s where id = p_item_id and family_id = fid
+  update public.items set store = s where id = p_item_id and family_id = fid and (private_to is null or private_to = auth.uid())
     returning name_key into k;
   if s is not null and k is not null then
     update public.memory set last_store = s where family_id = fid and name_key = k;
@@ -332,7 +350,7 @@ declare fid uuid := public.require_family();
 begin
   update public.items
      set done = p_done, done_at = case when p_done then now() end
-   where id = p_item_id and family_id = fid;
+   where id = p_item_id and family_id = fid and (private_to is null or private_to = auth.uid());
 end;
 $$;
 
@@ -340,7 +358,7 @@ create or replace function public.delete_item(p_item_id bigint)
 returns void language plpgsql security definer set search_path = public as $$
 declare fid uuid := public.require_family();
 begin
-  delete from public.items where id = p_item_id and family_id = fid;
+  delete from public.items where id = p_item_id and family_id = fid and (private_to is null or private_to = auth.uid());
 end;
 $$;
 
@@ -348,7 +366,7 @@ create or replace function public.clear_done()
 returns void language plpgsql security definer set search_path = public as $$
 declare fid uuid := public.require_family();
 begin
-  delete from public.items where family_id = fid and done;
+  delete from public.items where family_id = fid and done and (private_to is null or private_to = auth.uid());
 end;
 $$;
 
@@ -384,24 +402,68 @@ declare
   s text;
   l text := public.clean_link(p_link);
   old_key text;
+  owner uuid;
 begin
   if k = '' then raise exception 'Der Name darf nicht leer sein.'; end if;
-  select name_key into old_key from public.items where id = p_item_id and family_id = fid;
+  select name_key, private_to into old_key, owner from public.items
+   where id = p_item_id and family_id = fid and (private_to is null or private_to = auth.uid());
   if old_key is null then raise exception 'Diesen Eintrag gibt es nicht mehr.'; end if;
   if exists (select 1 from public.items
-              where family_id = fid and name_key = k and not done and id <> p_item_id) then
+              where family_id = fid and name_key = k and not done and id <> p_item_id
+                and private_to is not distinct from owner) then
     raise exception '% steht schon auf der Liste.', new_name;
   end if;
   s := public.remember_store(fid, p_store);
   update public.items set name = new_name, name_key = k, store = s, link = l
    where id = p_item_id and family_id = fid;
-  -- Gedächtnis: neue Schreibweise merken (bei gleichem Wort wird sie korrigiert)
-  insert into public.memory (family_id, name, name_key, last_store)
-  values (fid, new_name, k, s)
-  on conflict (family_id, name_key) do update set
-    name = excluded.name,
-    last_store = coalesce(excluded.last_store, public.memory.last_store);
+  -- Gedächtnis: neue Schreibweise merken (bei gleichem Wort wird sie korrigiert).
+  -- Private Einträge bleiben aus dem gemeinsamen Gedächtnis heraus.
+  if owner is null then
+    insert into public.memory (family_id, name, name_key, last_store)
+    values (fid, new_name, k, s)
+    on conflict (family_id, name_key) do update set
+      name = excluded.name,
+      last_store = coalesce(excluded.last_store, public.memory.last_store);
+  end if;
   return json_build_object('name', new_name, 'store', s, 'link', l);
+end;
+$$;
+
+-- Eintrag zwischen gemeinsamer und eigener (privater) Liste verschieben.
+-- Der Eintrag wird dabei neu angelegt: So bekommen auch die anderen
+-- Familienmitglieder live mit, dass er bei ihnen verschwindet bzw. auftaucht.
+create or replace function public.set_item_private(p_item_id bigint, p_private boolean)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  fid uuid := public.require_family();
+  it public.items;
+  new_owner uuid := case when coalesce(p_private, false) then auth.uid() end;
+  new_id bigint;
+begin
+  select * into it from public.items
+   where id = p_item_id and family_id = fid and (private_to is null or private_to = auth.uid());
+  if it.id is null then raise exception 'Diesen Eintrag gibt es nicht mehr.'; end if;
+  if it.private_to is not distinct from new_owner then
+    return json_build_object('id', it.id);
+  end if;
+  if not it.done and exists (
+    select 1 from public.items
+     where family_id = fid and name_key = it.name_key and not done
+       and private_to is not distinct from new_owner) then
+    raise exception '% steht dort schon auf der Liste.', it.name;
+  end if;
+  delete from public.items where id = it.id;
+  insert into public.items (family_id, name, name_key, store, added_by, done, created_at, done_at,
+                            link, private_to)
+  values (fid, it.name, it.name_key, it.store, it.added_by, it.done, it.created_at, it.done_at,
+          it.link, new_owner)
+  returning id into new_id;
+  if new_owner is null then
+    insert into public.memory (family_id, name, name_key, last_store)
+    values (fid, it.name, it.name_key, it.store)
+    on conflict (family_id, name_key) do nothing;
+  end if;
+  return json_build_object('id', new_id);
 end;
 $$;
 
@@ -440,8 +502,9 @@ do $$
 declare fn text;
 begin
   foreach fn in array array[
-    'create_family(text)', 'join_family(text)', 'leave_family()', 'add_item(text, text)',
-    'add_items(jsonb)', 'set_item_store(bigint, text)', 'set_item_done(bigint, boolean)',
+    'create_family(text)', 'join_family(text)', 'leave_family()',
+    'add_item(text, text, boolean)', 'add_items(jsonb, boolean)',
+    'set_item_private(bigint, boolean)', 'set_item_store(bigint, text)', 'set_item_done(bigint, boolean)',
     'delete_item(bigint)', 'clear_done()', 'delete_memory(bigint)', 'require_family()',
     'update_item(bigint, text, text, text)', 'rename_family(text)', 'clear_old_done()',
     'clean_link(text)'

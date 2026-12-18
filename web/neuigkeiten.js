@@ -4,6 +4,14 @@
 // Angezeigt wird alles, was neuer ist als das, was man zuletzt gesehen hat.
 export const NEUIGKEITEN = [
   {
+    version: 8,
+    datum: "18.12.2026",
+    punkte: [
+      "Deine eigene Liste: Tippe beim Hinzufügen auf das Schloss neben dem Eingabefeld. Dann kommt das Produkt auf deine private Liste, die nur du siehst.",
+      "Ein Eintrag lässt sich auch nachträglich privat machen: auf den Eintrag tippen und „Nur für mich sichtbar“ einschalten.",
+    ],
+  },
+  {
     version: 7,
     datum: "18.12.2026",
     punkte: ["Neue, schlichtere Symbole für Einstellungen, Mikrofon und Links."],
