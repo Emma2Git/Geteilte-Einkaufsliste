@@ -101,6 +101,7 @@
       <form id="form-add" class="add-row" autocomplete="off">
         <button class="mic-btn" type="button" data-action="open-voice" aria-label="Einkaufsliste sprechen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="8.5" y="2" width="7" height="13" rx="3.5" fill="currentColor" stroke="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5M8.5 21.5h7"/></svg></button>
         <input id="add-input" name="name" placeholder="Was brauchen wir?" maxlength="60" enterkeyhint="done" autocomplete="off">
+        <button class="private-btn" type="button" id="private-toggle" aria-pressed="false" aria-label="Nur für mich (private Liste)" title="Nur für mich"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg></button>
         <button class="add-btn" type="submit" aria-label="Hinzufügen">＋</button>
       </form>
     </footer>
@@ -121,6 +122,7 @@
         <input name="store" id="item-store" placeholder="z.B. Spar, Billa, Hofer" maxlength="40" autocomplete="off">
       </label>
       <div class="chips" id="store-chips"></div>
+      <label class="switch-row"><input type="checkbox" id="item-private"> <span>Nur für mich sichtbar</span></label>
       <label>Link (optional)
         <input name="link" id="item-link" type="text" inputmode="url" placeholder="z.B. https://… zu Rezept oder Produkt" maxlength="500" autocomplete="off" autocapitalize="none">
       </label>
@@ -143,6 +145,7 @@
       <p class="center-text small" id="voice-status">Bitte sprich jetzt deine Einkaufsliste</p>
       <textarea id="voice-text" rows="3" placeholder="Hier erscheint, was du sagst. Du kannst es auch eintippen oder ausbessern."></textarea>
       <div id="voice-result" class="voice-result" hidden></div>
+      <label class="switch-row" id="voice-private-row" hidden><input type="checkbox" id="voice-private"> <span>Nur für mich (private Liste)</span></label>
       <p class="error" id="voice-error" role="alert"></p>
       <div class="sheet-actions">
         <button class="secondary" type="button" data-action="close-dialog">Abbrechen</button>

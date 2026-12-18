@@ -161,7 +161,7 @@ async function refresh() {
   refreshing = (async () => {
     const fid = state.family.id;
     const [items, memory, stores, members, family] = await Promise.all([
-      db.from("items").select("id, name, store, link, done, done_at, created_at, profiles(display_name)")
+      db.from("items").select("id, name, store, link, done, done_at, created_at, private_to, profiles(display_name)")
         .eq("family_id", fid).order("done").order("id", { ascending: false }),
       db.from("memory").select("id, name, use_count, last_store")
         .eq("family_id", fid).order("use_count", { ascending: false }).order("name"),
@@ -179,7 +179,7 @@ async function refresh() {
     const weekStart = startOfWeek();
     state.items = items.data
       .filter((i) => !i.done || new Date(i.done_at ?? i.created_at) >= weekStart)
-      .map((i) => ({ ...i, added_by: i.profiles?.display_name ?? null }));
+      .map((i) => ({ ...i, private: Boolean(i.private_to), added_by: i.profiles?.display_name ?? null }));
     state.memory = memory.data;
     state.stores = stores.data.map((s) => s.name);
     state.members = members.data.map((m) => m.display_name);
@@ -359,17 +359,28 @@ function renderList() {
   $("#list-count").textContent =
     open.length === 0 ? "Alles erledigt" : open.length === 1 ? "1 Sache offen" : `${open.length} Sachen offen`;
 
-  // Nach Supermarkt gruppieren: zuerst Einträge ohne Supermarkt, dann alphabetisch.
+  // Zuerst die eigene, private Liste (nur für mich sichtbar).
+  const mine = open.filter((i) => i.private);
+  if (mine.length) {
+    list.append(el("div", { class: "group-title" }, lockIcon(), "Nur für mich"));
+    list.append(el("div", { class: "group private" }, abc(mine).map(renderItem)));
+  }
+
+  // Dann die gemeinsame Liste, nach Supermarkt gruppiert:
+  // zuerst Einträge ohne Supermarkt, dann alphabetisch.
   const groups = new Map();
-  for (const item of open) {
+  for (const item of open.filter((i) => !i.private)) {
     const g = item.store || "";
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(item);
   }
   const names = [...groups.keys()].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b, "de")));
-  const showTitles = names.length > 1 || names[0] !== "";
+  const showTitles = names.length > 1 || names[0] !== "" || mine.length > 0;
   for (const name of names) {
-    if (showTitles) list.append(el("div", { class: "group-title" }, name || "Ohne Supermarkt"));
+    if (showTitles) {
+      const title = name || (mine.length ? "Für alle" : "Ohne Supermarkt");
+      list.append(el("div", { class: "group-title" }, title));
+    }
     list.append(el("div", { class: "group" }, abc(groups.get(name)).map(renderItem)));
   }
   if (done.length) {
@@ -400,7 +411,14 @@ function renderItem(item) {
     el(
       "button",
       { class: "item-main", type: "button", onclick: () => openItem(item) },
-      el("span", { class: "item-name" }, item.name),
+      el(
+        "span",
+        { class: "item-name" },
+        item.name,
+        item.private && item.done
+          ? el("span", { class: "private-mark", title: "Nur für mich" }, lockIcon())
+          : null,
+      ),
       item.added_by ? el("span", { class: "item-sub" }, `von ${item.added_by}`) : null,
     ),
     item.link && safeLink(item.link)
@@ -419,6 +437,12 @@ function renderItem(item) {
       : null,
     storeButton,
   );
+}
+
+function lockIcon() {
+  const wrap = document.createElement("span");
+  wrap.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>';
+  return wrap.firstChild;
 }
 
 function linkIcon() {
@@ -538,18 +562,34 @@ $("#form-add").addEventListener("submit", (e) => {
   addItem(value);
 });
 
+// Knopf mit dem Schloss: Ist er an, kommt das nächste Produkt auf die eigene,
+// private Liste. Er ist immer zuerst aus und geht nach dem Hinzufügen wieder aus.
+let privateMode = false;
+function setPrivateMode(on) {
+  privateMode = on;
+  $("#private-toggle").setAttribute("aria-pressed", String(on));
+  $("#form-add").classList.toggle("private", on);
+  input.placeholder = on ? "Nur für mich …" : "Was brauchen wir?";
+}
+$("#private-toggle").addEventListener("click", () => {
+  setPrivateMode(!privateMode);
+  input.focus();
+});
+
 async function addItem(name) {
   try {
-    const added = await rpc("add_item", { p_name: name, p_store: null });
+    const added = await rpc("add_item", { p_name: name, p_store: null, p_private: privateMode });
     if (added.status === "duplicate") {
-      toast(`${added.name} steht schon auf der Liste.`);
+      toast(`${added.name} steht schon auf ${added.private ? "deiner privaten" : "der"} Liste.`);
       return;
     }
     input.value = "";
+    setPrivateMode(false);
     renderSuggestions();
     await refresh();
     const item = state.items.find((i) => String(i.id) === String(added.id));
-    toast(`${added.name} hinzugefügt`, item ? { label: "Supermarkt wählen", run: () => openItem(item) } : null);
+    const where = added.private ? " (nur für dich)" : "";
+    toast(`${added.name} hinzugefügt${where}`, item ? { label: "Supermarkt wählen", run: () => openItem(item) } : null);
   } catch (error) {
     toast(error.message);
   } finally {
@@ -564,6 +604,7 @@ function openItem(item) {
   $("#item-meta").textContent = item.added_by ? `Hinzugefügt von ${item.added_by}` : "";
   $("#item-store").value = item.store || "";
   $("#item-link").value = item.link || "";
+  $("#item-private").checked = Boolean(item.private);
   $("#item-error").textContent = "";
   const chips = $("#store-chips");
   chips.replaceChildren(
@@ -585,6 +626,10 @@ $("#form-item").addEventListener("submit", async (e) => {
       p_store: $("#item-store").value.trim() || null,
       p_link: $("#item-link").value.trim() || null,
     });
+    const wantPrivate = $("#item-private").checked;
+    if (wantPrivate !== Boolean(item.private)) {
+      await rpc("set_item_private", { p_item_id: item.id, p_private: wantPrivate });
+    }
     $("#dlg-item").close();
     refresh();
   } catch (error) {
@@ -607,6 +652,8 @@ function openVoice() {
   $("#voice-text").value = "";
   $("#voice-result").hidden = true;
   $("#voice-add").hidden = true;
+  $("#voice-private-row").hidden = true;
+  $("#voice-private").checked = privateMode;
   $("#voice-parse").hidden = false;
   $("#voice-error").textContent = "";
   if (!SpeechRecognition) {
@@ -820,6 +867,7 @@ function renderVoiceResult() {
     ),
   );
   $("#voice-add").hidden = false;
+  $("#voice-private-row").hidden = false;
 }
 
 $("#voice-add").addEventListener("click", async () => {
@@ -827,8 +875,9 @@ $("#voice-add").addEventListener("click", async () => {
     .map((i) => ({ name: i.name.trim(), store: (i.store || "").trim() || null }))
     .filter((i) => i.name);
   try {
-    const res = await rpc("add_items", { p_items: items });
+    const res = await rpc("add_items", { p_items: items, p_private: $("#voice-private").checked });
     $("#dlg-voice").close();
+    setPrivateMode(false);
     let message = `${res.added.length} ${res.added.length === 1 ? "Sache" : "Sachen"} hinzugefügt`;
     if (res.skipped.length) message += ` (schon auf der Liste: ${res.skipped.join(", ")})`;
     toast(message);
