@@ -112,6 +112,38 @@ form > .primary, form > .secondary { width: 100%; margin-top: 0.25rem; }
   display: grid; place-items: center; color: #fff; font-size: 0.9rem;
 }
 .item.done .check { background: var(--green); border-color: var(--green); }
+
+/* Abhak-Animation */
+.item.checking { overflow: hidden; }
+.item.checking .check {
+  position: relative; overflow: visible;
+  background: var(--green); border-color: var(--green);
+  animation: check-pop 0.35s ease-out;
+}
+.item.checking .item-name {
+  color: var(--muted);
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0 1.5px;
+  animation: strike 0.3s 0.1s ease-out forwards;
+  width: fit-content; max-width: 100%;
+}
+.spark {
+  position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px;
+  border-radius: 50%; pointer-events: none;
+  animation: spark 0.5s ease-out forwards;
+}
+@keyframes check-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+@keyframes strike { to { background-size: 100% 1.5px; } }
+@keyframes spark {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .item.checking .check, .item.checking .item-name, .spark { animation: none; }
+}
 .item-main { flex: 1; min-width: 0; background: none; text-align: left; padding: 0.15rem 0; color: inherit; }
 .item-name { display: block; font-size: 1.05rem; overflow-wrap: anywhere; }
 .item.done .item-name { text-decoration: line-through; color: var(--muted); }

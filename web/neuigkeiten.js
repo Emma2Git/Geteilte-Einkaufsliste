@@ -4,6 +4,14 @@
 // Angezeigt wird alles, was neuer ist als das, was man zuletzt gesehen hat.
 export const NEUIGKEITEN = [
   {
+    version: 6,
+    datum: "18.12.2026",
+    punkte: [
+      "Abhaken macht jetzt Spaß: Der Haken springt auf, es sprühen kleine Funken und der Eintrag gleitet weg.",
+      "Die Sprachfunktion versteht dich jetzt mit KI noch besser.",
+    ],
+  },
+  {
     version: 5,
     datum: "17.12.2026",
     punkte: [
