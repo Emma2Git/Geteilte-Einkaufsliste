@@ -334,7 +334,17 @@ $("#sort-btn").addEventListener("click", () => {
   renderList();
 });
 
+// Während eine Abhak-Animation läuft, wird die Liste nicht neu aufgebaut
+// (sonst würde z.B. eine Live-Aktualisierung die Animation abschneiden).
+let animations = 0;
+let renderPending = false;
+
 function renderList() {
+  if (animations > 0) {
+    renderPending = true;
+    return;
+  }
+  renderPending = false;
   const list = $("#list");
   list.replaceChildren();
   const open = state.items.filter((i) => !i.done);
@@ -383,7 +393,7 @@ function renderItem(item) {
         class: "check",
         type: "button",
         "aria-label": item.done ? `${item.name} wieder offen` : `${item.name} erledigt`,
-        onclick: () => toggleDone(item),
+        onclick: (event) => toggleDone(item, event.currentTarget.closest(".item")),
       },
       item.done ? "✓" : "",
     ),
@@ -411,15 +421,61 @@ function renderItem(item) {
   );
 }
 
-async function toggleDone(item) {
-  item.done = !item.done; // sofort anzeigen
-  renderList();
+async function toggleDone(item, row) {
+  item.done = !item.done;
+  if (item.done && row && !reducedMotion()) playCheckAnimation(row);
+  else renderList(); // sofort anzeigen
   try {
     await rpc("set_item_done", { p_item_id: item.id, p_done: item.done });
   } catch (error) {
     toast(error.message);
     refresh();
   }
+}
+
+function reducedMotion() {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+// Kleine Animation beim Abhaken: Haken springt auf, ein paar Funken fliegen,
+// der Name wird durchgestrichen und der Eintrag gleitet aus der Liste.
+function playCheckAnimation(row) {
+  animations++;
+  const check = row.querySelector(".check");
+  row.classList.add("checking");
+  check.textContent = "✓";
+  const colors = ["#2f7d4f", "#f2b705", "#e85d75", "#3a86ff", "#2f7d4f", "#f28c28"];
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2 + Math.random() * 0.4;
+    const distance = 22 + Math.random() * 10;
+    const spark = el("span", { class: "spark", "aria-hidden": "true" });
+    spark.style.background = colors[i % colors.length];
+    spark.style.setProperty("--dx", `${Math.cos(angle) * distance}px`);
+    spark.style.setProperty("--dy", `${Math.sin(angle) * distance}px`);
+    check.append(spark);
+  }
+  navigator.vibrate?.(12);
+
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    animations--;
+    if (animations === 0) renderList();
+  };
+  setTimeout(() => {
+    const height = row.offsetHeight;
+    const slide = row.animate?.(
+      [
+        { height: `${height}px`, opacity: 1, transform: "translateX(0)" },
+        { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", transform: "translateX(24px)" },
+      ],
+      { duration: 320, easing: "ease-in", fill: "forwards" },
+    );
+    if (slide) slide.finished.then(finish, finish);
+    else finish();
+  }, 550);
+  setTimeout(finish, 2000); // Sicherheitsnetz
 }
 
 $("#clear-done").addEventListener("click", async () => {
