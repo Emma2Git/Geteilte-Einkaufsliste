@@ -530,3 +530,6 @@ begin
   end loop;
 end;
 $$;
+
+-- Supabase soll die neuen Spalten und Funktionen sofort kennen.
+notify pgrst, 'reload schema';
