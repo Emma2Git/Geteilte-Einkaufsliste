@@ -152,6 +152,12 @@ function safeLink(link) {
 
 let refreshing = null;
 let refreshAgain = false;
+function loadItems(fid, withPrivate) {
+  const cols = "id, name, store, link, done, done_at, created_at, profiles(display_name)";
+  return db.from("items").select(withPrivate ? cols.replace("created_at", "created_at, private_to") : cols)
+    .eq("family_id", fid).order("done").order("id", { ascending: false });
+}
+
 async function refresh() {
   if (!db || !state.family) return;
   if (refreshing) {
@@ -160,15 +166,19 @@ async function refresh() {
   }
   refreshing = (async () => {
     const fid = state.family.id;
-    const [items, memory, stores, members, family] = await Promise.all([
-      db.from("items").select("id, name, store, link, done, done_at, created_at, private_to, profiles(display_name)")
-        .eq("family_id", fid).order("done").order("id", { ascending: false }),
+    const [itemsFull, memory, stores, members, family] = await Promise.all([
+      loadItems(fid, true),
       db.from("memory").select("id, name, use_count, last_store")
         .eq("family_id", fid).order("use_count", { ascending: false }).order("name"),
       db.from("stores").select("name").eq("family_id", fid).order("name"),
       db.from("profiles").select("display_name").eq("family_id", fid).order("display_name"),
       db.from("families").select("name").eq("id", fid).single(),
     ]);
+    // Ist die Datenbank noch nicht aktualisiert (Spalte private_to fehlt), die Liste
+    // trotzdem anzeigen – nur eben ohne private Einträge.
+    let items = itemsFull;
+    state.dbOutdated = Boolean(itemsFull.error && /private_to/.test(itemsFull.error.message ?? ""));
+    if (state.dbOutdated) items = await loadItems(fid, false);
     const failed = [items, memory, stores, members].find((r) => r.error);
     if (failed) throw failed.error;
     if (family.data?.name) {
@@ -180,6 +190,7 @@ async function refresh() {
     state.items = items.data
       .filter((i) => !i.done || new Date(i.done_at ?? i.created_at) >= weekStart)
       .map((i) => ({ ...i, private: Boolean(i.private_to), added_by: i.profiles?.display_name ?? null }));
+    $("#private-toggle").hidden = state.dbOutdated;
     state.memory = memory.data;
     state.stores = stores.data.map((s) => s.name);
     state.members = members.data.map((m) => m.display_name);
@@ -189,7 +200,9 @@ async function refresh() {
   try {
     await refreshing;
   } catch (error) {
-    toast(message(error));
+    // Fehler gut sichtbar anzeigen, statt nur kurz als Hinweis
+    $("#list-count").textContent = "Liste konnte nicht geladen werden";
+    toast(`Liste konnte nicht geladen werden: ${message(error)}`);
   } finally {
     refreshing = null;
   }
@@ -578,7 +591,7 @@ $("#private-toggle").addEventListener("click", () => {
 
 async function addItem(name) {
   try {
-    const added = await rpc("add_item", { p_name: name, p_store: null, p_private: privateMode });
+    const added = await rpc("add_item", privateMode ? { p_name: name, p_store: null, p_private: true } : { p_name: name, p_store: null });
     if (added.status === "duplicate") {
       toast(`${added.name} steht schon auf ${added.private ? "deiner privaten" : "der"} Liste.`);
       return;
@@ -875,7 +888,7 @@ $("#voice-add").addEventListener("click", async () => {
     .map((i) => ({ name: i.name.trim(), store: (i.store || "").trim() || null }))
     .filter((i) => i.name);
   try {
-    const res = await rpc("add_items", { p_items: items, p_private: $("#voice-private").checked });
+    const res = await rpc("add_items", $("#voice-private").checked ? { p_items: items, p_private: true } : { p_items: items });
     $("#dlg-voice").close();
     setPrivateMode(false);
     let message = `${res.added.length} ${res.added.length === 1 ? "Sache" : "Sachen"} hinzugefügt`;
