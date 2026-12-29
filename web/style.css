@@ -16,6 +16,15 @@
 [hidden] { display: none !important; }
 
 html, body { margin: 0; height: 100%; }
+/* Wie eine App: kein Doppeltipp-Zoom, kein seitliches Verrutschen, kein Markieren von Knöpfen */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+body { overflow-x: hidden; overscroll-behavior-y: none; }
+button, .item, .topbar, .group-title, .chip, .sheet h2, .sheet-actions {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+button { transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.15s ease; }
+button:active:not(:disabled) { transform: scale(0.96); }
+button:focus:not(:focus-visible) { outline: none; }
 body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   background: var(--bg);
@@ -55,6 +64,7 @@ input, textarea {
   width: 100%;
   margin-top: 0.3rem;
   font: inherit;
+  font-size: 17px; /* mindestens 16px, sonst zoomt das iPhone beim Antippen hinein */
   color: var(--text);
   padding: 0.7rem 0.85rem;
   border: 1px solid var(--line);
@@ -221,19 +231,36 @@ form > .primary, form > .secondary { width: 100%; margin-top: 0.25rem; }
 
 /* --- Dialoge ------------------------------------------------------------- */
 dialog.sheet {
-  border: 0; border-radius: 18px 18px 0 0; padding: 1.25rem 1.1rem calc(1rem + env(safe-area-inset-bottom));
+  border: 0; border-radius: 18px 18px 0 0; padding: 1.6rem 1.1rem calc(1rem + env(safe-area-inset-bottom));
   width: 100%; max-width: 640px; margin: auto auto 0; max-height: 90vh; max-height: 90dvh;
-  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  box-shadow: 0 -6px 30px rgba(0, 0, 0, 0.12);
+}
+/* Griff oben am Fenster, wie bei App-Fenstern */
+dialog.sheet::before {
+  content: ""; position: absolute; top: 0.55rem; left: 50%; width: 38px; height: 5px;
+  margin-left: -19px; border-radius: 3px; background: var(--line);
+}
+dialog.sheet[open] { animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+dialog.sheet[open]::backdrop { animation: fade-in 0.28s ease; }
+@keyframes sheet-up { from { transform: translateY(40%); opacity: 0.4; } }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  dialog.sheet[open], dialog.sheet[open]::backdrop { animation: none; }
+  button:active:not(:disabled) { transform: none; }
 }
 /* Tastatur offen (iPhone): Fenster oben im sichtbaren Bereich, ganz scrollbar */
 dialog.sheet.keyboard {
-  margin: 0 auto auto; border-radius: 0 0 18px 18px;
+  margin: 0 auto auto; border-radius: 0 0 18px 18px; animation: none;
   max-height: calc(var(--vv-height, 100dvh) - 8px);
   transform: translateY(var(--vv-top, 0px));
 }
 @media (min-width: 700px) { dialog.sheet { border-radius: 18px; margin: auto; } }
 dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
 .sheet-actions { display: flex; gap: 0.5rem; align-items: center; margin-top: 1rem; flex-wrap: wrap; }
+/* Wie in einer App: Hauptknopf groß über die ganze Breite, die anderen darunter */
+.sheet-actions > .primary { order: -1; flex: 1 1 100%; padding: 0.85rem 1rem; }
+.sheet-actions > .primary[hidden] + * { margin-left: 0; }
 .spacer { flex: 1; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
