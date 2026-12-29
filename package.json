@@ -8,13 +8,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Emma2Git/geteilte-einkaufsliste.git"
+    "url": "git+https://github.com/Emma2Git/einkauf.git"
   },
   "license": "UNLICENSED",
   "bugs": {
-    "url": "https://github.com/Emma2Git/geteilte-einkaufsliste/issues"
+    "url": "https://github.com/Emma2Git/einkauf/issues"
   },
-  "homepage": "https://github.com/Emma2Git/geteilte-einkaufsliste#readme",
+  "homepage": "https://github.com/Emma2Git/einkauf#readme",
   "type": "module",
   "private": true,
   "engines": {
