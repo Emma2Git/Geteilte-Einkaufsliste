@@ -84,6 +84,7 @@
       <button class="icon-btn" type="button" data-action="open-settings" aria-label="Einstellungen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M9.97 4.68 L10.05 1.99 L13.95 1.99 L14.03 4.68 L15.74 5.39 L17.70 3.54 L20.46 6.30 L18.61 8.26 L19.32 9.97 L22.01 10.05 L22.01 13.95 L19.32 14.03 L18.61 15.74 L20.46 17.70 L17.70 20.46 L15.74 18.61 L14.03 19.32 L13.95 22.01 L10.05 22.01 L9.97 19.32 L8.26 18.61 L6.30 20.46 L3.54 17.70 L5.39 15.74 L4.68 14.03 L1.99 13.95 L1.99 10.05 L4.68 9.97 L5.39 8.26 L3.54 6.30 L6.30 3.54 L8.26 5.39Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
     </header>
 
+    <div class="offline-note" id="offline-note" role="status" hidden></div>
     <div class="sort-row" id="sort-row" hidden>
       <button class="sort-btn" type="button" id="sort-btn" aria-pressed="false">A–Z sortieren</button>
     </div>
@@ -176,6 +177,9 @@
       <h3>Gedächtnis</h3>
       <p class="small muted">Alle Produkte, die schon einmal auf der Liste waren. Tippfehler kannst du hier löschen.</p>
       <div class="chips removable" id="memory-chips"></div>
+      <h3>Supermärkte</h3>
+      <p class="small muted">Gespeicherte Supermärkte für die Auswahl. Zum Löschen antippen.</p>
+      <div class="chips removable" id="store-list-chips"></div>
       <div class="sheet-actions">
         <button class="danger" type="button" data-action="leave-family">Familie verlassen</button>
         <button class="secondary" type="button" data-action="logout">Abmelden</button>

@@ -13,6 +13,8 @@ Die Seite läuft kostenlos auf **GitHub Pages**, die Daten liegen kostenlos bei 
 - **Bearbeiten:** Auf einen Eintrag tippen, dann kann man den **Namen** ändern, einen **Supermarkt** wählen (optional) und einen **Link** einfügen (optional, z.B. zu einem Rezept). Die Liste wird nach Supermärkten gruppiert.
 - **Erledigtes räumt sich selbst auf:** Abgehakte Einträge verschwinden mit Wochenbeginn (Montag 0:00 Uhr).
 - **Eigene Liste:** Mit dem Schloss neben dem Eingabefeld kommt ein Produkt auf die eigene, private Liste. Die sieht nur man selbst, die anderen in der Familie nicht. Das Schloss ist immer zuerst aus. Auch nachträglich lässt sich ein Eintrag beim Bearbeiten mit „Nur für mich sichtbar“ privat machen.
+- **Offline:** Ohne Internet zeigt die App den zuletzt geladenen Stand. Abhaken, Hinzufügen, Löschen und Bearbeiten werden auf dem Gerät gemerkt und übertragen, sobald wieder Internet da ist.
+- **Supermärkte verwalten:** Gespeicherte Supermärkte lassen sich unter ⚙️ → Supermärkte löschen.
 - **Familienname** lässt sich unter ⚙️ ändern.
 - **Sprachfunktion 🎤:** z.B. *„Ich brauche Butter vom Spar, Cornflakes und Schinken“*. Daraus wird Butter → Spar, Cornflakes und Schinken ohne Supermarkt. Mit KI (Google Gemini) klappt das auch bei komplizierten Sätzen, ohne KI gibt es eine einfachere Erkennung.
 

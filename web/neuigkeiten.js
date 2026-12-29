@@ -4,6 +4,14 @@
 // Angezeigt wird alles, was neuer ist als das, was man zuletzt gesehen hat.
 export const NEUIGKEITEN = [
   {
+    version: 9,
+    datum: "29.12.2026",
+    punkte: [
+      "Funktioniert jetzt auch ohne Internet: Abhaken, Hinzufügen, Löschen und Bearbeiten werden gemerkt und übertragen, sobald du wieder online bist.",
+      "Gespeicherte Supermärkte kannst du unter ⚙️ → Supermärkte löschen.",
+    ],
+  },
+  {
     version: 8,
     datum: "18.12.2026",
     punkte: [

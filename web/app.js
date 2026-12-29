@@ -1,6 +1,6 @@
 // Oberfläche der geteilten Einkaufsliste (GitHub Pages + Supabase).
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js?v=dev";
-import { parseShoppingText, tidyItems, nameKey as key } from "./parser.js?v=dev";
+import { parseShoppingText, tidyItems, nameKey as key, niceName } from "./parser.js?v=dev";
 import { NEUIGKEITEN, NEUESTE_VERSION } from "./neuigkeiten.js?v=dev";
 
 const $ = (sel) => document.querySelector(sel);
@@ -30,7 +30,7 @@ function message(error) {
   if (/already registered|already been registered/i.test(text)) return "Mit dieser E-Mail gibt es schon ein Konto.";
   if (/Password should be at least/i.test(text)) return "Das Passwort braucht mindestens 6 Zeichen.";
   if (/rate limit/i.test(text)) return "Zu viele Versuche. Bitte warte kurz.";
-  if (/Failed to fetch|NetworkError/i.test(text)) return "Keine Verbindung. Bist du online?";
+  if (/Failed to fetch|NetworkError|Load failed|network connection/i.test(text)) return "Keine Verbindung. Bist du online?";
   return text || "Da ist etwas schiefgelaufen.";
 }
 
@@ -51,6 +51,203 @@ function el(tag, props = {}, ...children) {
   }
   for (const c of children.flat()) if (c != null) node.append(c);
   return node;
+}
+
+// --- Offline ---------------------------------------------------------------------
+// Die App merkt sich den letzten Stand der Liste auf dem Gerät. Änderungen ohne
+// Internet (abhaken, hinzufügen, löschen, bearbeiten) kommen in eine Warteschlange
+// und werden übertragen, sobald wieder eine Verbindung da ist.
+const CACHE_KEY = "einkaufsliste-offline-daten";
+const QUEUE_KEY = "einkaufsliste-warteschlange";
+let queue = readJson(QUEUE_KEY, []);
+
+function readJson(k, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(k)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function isNetworkError(error) {
+  const text = error?.message ?? String(error ?? "");
+  return !navigator.onLine || /Failed to fetch|NetworkError|Load failed|network|Keine Verbindung|timed? ?out/i.test(text);
+}
+// Fehler, bei denen eine wartende Änderung nicht verloren gehen darf
+function isRetryable(error) {
+  return isNetworkError(error) || /melde dich an|JWT|token/i.test(error?.message ?? "");
+}
+
+function saveCache() {
+  if (!state.me || !state.family) return;
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({
+      userId: state.me.id, me: state.me, family: state.family, items: state.items,
+      memory: state.memory, stores: state.stores, members: state.members,
+    }));
+  } catch {
+    // Speicher voll – dann eben ohne Offline-Kopie
+  }
+}
+function clearOfflineData() {
+  queue = [];
+  localStorage.removeItem(QUEUE_KEY);
+  localStorage.removeItem(CACHE_KEY);
+}
+
+function saveQueue() {
+  localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+  updateOfflineNote();
+}
+
+const findItem = (id) => state.items.find((i) => String(i.id) === String(id));
+
+// Eine Änderung auf die angezeigte Liste anwenden
+function applyOp(op) {
+  if (op.t === "add") {
+    if (findItem(op.tempId)) return;
+    const same = state.items.find((i) => key(i.name) === key(op.name) && Boolean(i.private) === Boolean(op.private));
+    if (same) {
+      same.done = false;
+      same.done_at = null;
+    } else {
+      state.items.unshift({
+        id: op.tempId, name: op.name, store: null, link: null, done: false, done_at: null,
+        created_at: op.at, private: Boolean(op.private), added_by: state.me?.displayName ?? null, pending: true,
+      });
+    }
+  } else if (op.t === "done") {
+    const it = findItem(op.id);
+    if (it) {
+      it.done = op.done;
+      it.done_at = op.done ? op.at : null;
+    }
+  } else if (op.t === "delete") {
+    state.items = state.items.filter((i) => String(i.id) !== String(op.id));
+  } else if (op.t === "update") {
+    const it = findItem(op.id);
+    if (it) Object.assign(it, { name: op.name, store: op.store, link: op.link });
+  } else if (op.t === "clear_done") {
+    state.items = state.items.filter((i) => !i.done);
+  }
+}
+
+function sendOp(op) {
+  if (op.t === "add") {
+    const args = { p_name: op.name, p_store: null };
+    if (op.private) args.p_private = true;
+    return rpc("add_item", args).then((r) => r?.id ?? null);
+  }
+  if (op.t === "done") return rpc("set_item_done", { p_item_id: op.id, p_done: op.done });
+  if (op.t === "delete") return rpc("delete_item", { p_item_id: op.id });
+  if (op.t === "update") {
+    return rpc("update_item", { p_item_id: op.id, p_name: op.name, p_store: op.store, p_link: op.link });
+  }
+  if (op.t === "clear_done") return rpc("clear_done");
+  return Promise.resolve();
+}
+
+// Änderung merken, sofort anzeigen und (wenn möglich) gleich übertragen
+function queueOp(op) {
+  op.at = new Date().toISOString();
+  queue.push(op);
+  saveQueue();
+  applyOp(op);
+  saveCache();
+  flushQueue();
+}
+
+let flushing = null;
+async function flushQueue() {
+  if (flushing) return flushing;
+  if (!queue.length) return true;
+  flushing = (async () => {
+    while (queue.length) {
+      const op = queue[0];
+      // Gehört zu einem Eintrag, der nicht angelegt werden konnte
+      if (String(op.id ?? "").startsWith("tmp-")) {
+        queue.shift();
+        saveQueue();
+        continue;
+      }
+      try {
+        const result = await sendOp(op);
+        if (op.t === "add" && result != null) {
+          for (const o of queue) if (String(o.id) === op.tempId) o.id = result;
+        }
+        queue.shift();
+        saveQueue();
+      } catch (error) {
+        if (isRetryable(error)) {
+          setOffline(true);
+          return false;
+        }
+        queue.shift(); // vom Server abgelehnt (z.B. Eintrag gibt es nicht mehr)
+        saveQueue();
+        toast(error.message);
+      }
+    }
+    setOffline(false);
+    return true;
+  })();
+  let ok;
+  try {
+    ok = await flushing;
+  } finally {
+    flushing = null;
+  }
+  if (ok && state.family && !state.fromCache) await refresh();
+  return ok;
+}
+
+function setOffline(on) {
+  state.offline = on;
+  updateOfflineNote();
+}
+function updateOfflineNote() {
+  const note = $("#offline-note");
+  if (!note) return;
+  const n = queue.length;
+  const waiting = n === 1 ? "1 Änderung wird" : `${n} Änderungen werden`;
+  if (state.offline) {
+    note.textContent = n ? `Offline – ${waiting} übertragen, sobald du wieder online bist.`
+      : "Offline – du siehst den zuletzt geladenen Stand.";
+  } else {
+    note.textContent = n ? `${waiting} übertragen …` : "";
+  }
+  note.hidden = !note.textContent;
+}
+
+// App ohne Internet mit dem gespeicherten Stand starten
+function startOffline(cached) {
+  state.me = cached.me;
+  state.family = cached.family;
+  state.items = cached.items ?? [];
+  state.memory = cached.memory ?? [];
+  state.stores = cached.stores ?? [];
+  state.members = cached.members ?? [];
+  for (const op of queue) applyOp(op);
+  state.fromCache = true;
+  show("view-list");
+  $("#family-name").textContent = state.family.name;
+  renderList();
+  renderSuggestions();
+  setOffline(true);
+}
+
+window.addEventListener("offline", () => setOffline(true));
+window.addEventListener("online", async () => {
+  if (state.fromCache) return boot();
+  await flushQueue();
+  if (state.family) refresh();
+});
+setInterval(() => {
+  if (queue.length && navigator.onLine && !state.fromCache) flushQueue();
+}, 20000);
+
+// Damit die Seite selbst auch ohne Internet aufgeht
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
 }
 
 // --- Ansichten -----------------------------------------------------------------
@@ -81,17 +278,32 @@ window.visualViewport?.addEventListener("scroll", fitDialogsToKeyboard);
 
 async function boot() {
   if (!configured) return show("view-setup");
-  const { data: { session } } = await db.auth.getSession();
+  const cached = readJson(CACHE_KEY, null);
+  let session = null;
+  let sessionError = null;
+  try {
+    const res = await db.auth.getSession();
+    session = res.data?.session ?? null;
+    sessionError = res.error;
+  } catch (error) {
+    sessionError = error;
+  }
+  const cacheFits = cached && (!session || session.user.id === cached.userId);
+  if (cacheFits && (!navigator.onLine || (!session && sessionError && isNetworkError(sessionError)))) {
+    return startOffline(cached);
+  }
   if (!session) {
     stopEvents();
     return show("view-auth");
   }
   const { data: profile, error } = await db
     .from("profiles").select("id, display_name, family_id").eq("id", session.user.id).single();
+  if (error && cacheFits && isNetworkError(error)) return startOffline(cached);
   if (error || !profile) {
     toast(message(error));
     return show("view-auth");
   }
+  state.fromCache = false;
   state.me = { id: profile.id, displayName: profile.display_name };
   if (!profile.family_id) {
     stopEvents();
@@ -106,6 +318,7 @@ async function boot() {
   $("#family-name").textContent = state.family.name;
   // Erledigtes aus der Vorwoche aufräumen (ab Montag 0:00 Uhr)
   await rpc("clear_old_done").catch(() => {});
+  await flushQueue(); // Änderungen von offline zuerst übertragen
   await refresh();
   startEvents();
   showNews();
@@ -190,6 +403,9 @@ async function refresh() {
     state.items = items.data
       .filter((i) => !i.done || new Date(i.done_at ?? i.created_at) >= weekStart)
       .map((i) => ({ ...i, private: Boolean(i.private_to), added_by: i.profiles?.display_name ?? null }));
+    for (const op of queue) applyOp(op); // noch nicht übertragene Änderungen
+    if (!flushing) setOffline(false);
+    saveCache();
     $("#private-toggle").hidden = state.dbOutdated;
     state.memory = memory.data;
     state.stores = stores.data.map((s) => s.name);
@@ -200,6 +416,10 @@ async function refresh() {
   try {
     await refreshing;
   } catch (error) {
+    if (isNetworkError(error)) {
+      setOffline(true); // ohne Internet: einfach den letzten Stand weiter zeigen
+      return;
+    }
     // Fehler gut sichtbar anzeigen, statt nur kurz als Hinweis
     $("#list-count").textContent = "Liste konnte nicht geladen werden";
     toast(`Liste konnte nicht geladen werden: ${message(error)}`);
@@ -235,7 +455,12 @@ function stopEvents() {
   state.channel = null;
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && state.family) refresh();
+  if (document.visibilityState !== "visible") return;
+  if (state.fromCache) {
+    if (navigator.onLine) boot();
+  } else if (state.family) {
+    flushQueue().then(() => refresh());
+  }
 });
 
 // --- Anmelden / Registrieren --------------------------------------------------
@@ -410,7 +635,7 @@ function renderItem(item) {
       : el("button", { class: "store-tag add", type: "button", onclick: () => openItem(item) }, "+ Supermarkt");
   return el(
     "div",
-    { class: `item${item.done ? " done" : ""}` },
+    { class: `item${item.done ? " done" : ""}${item.pending ? " pending" : ""}` },
     el(
       "button",
       {
@@ -464,16 +689,11 @@ function linkIcon() {
   return wrap.firstChild;
 }
 
-async function toggleDone(item, row) {
+function toggleDone(item, row) {
   item.done = !item.done;
   if (item.done && row && !reducedMotion()) playCheckAnimation(row);
   else renderList(); // sofort anzeigen
-  try {
-    await rpc("set_item_done", { p_item_id: item.id, p_done: item.done });
-  } catch (error) {
-    toast(error.message);
-    refresh();
-  }
+  queueOp({ t: "done", id: item.id, done: item.done });
 }
 
 function reducedMotion() {
@@ -522,8 +742,8 @@ function playCheckAnimation(row) {
 }
 
 $("#clear-done").addEventListener("click", async () => {
-  await rpc("clear_done").catch((e) => toast(e.message));
-  refresh();
+  queueOp({ t: "clear_done" });
+  renderList();
 });
 
 // --- Hinzufügen mit Vorschlägen aus dem Gedächtnis --------------------------
@@ -589,7 +809,30 @@ $("#private-toggle").addEventListener("click", () => {
   input.focus();
 });
 
+// Ohne Internet: Eintrag vormerken und gleich anzeigen
+function addItemOffline(name) {
+  const k = key(name);
+  const known = state.memory.find((m) => key(m.name) === k);
+  const finalName = known?.name ?? niceName(name);
+  if (!finalName) return;
+  const dup = state.items.find(
+    (i) => !i.done && key(i.name) === k && Boolean(i.private) === privateMode,
+  );
+  if (dup) {
+    toast(`${dup.name} steht schon auf ${privateMode ? "deiner privaten" : "der"} Liste.`);
+    return;
+  }
+  queueOp({ t: "add", tempId: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: finalName, private: privateMode });
+  input.value = "";
+  setPrivateMode(false);
+  renderList();
+  renderSuggestions();
+  toast(`${finalName} hinzugefügt – wird übertragen, sobald du online bist`);
+  input.focus();
+}
+
 async function addItem(name) {
+  if (queue.length || state.offline || state.fromCache || !navigator.onLine) return addItemOffline(name);
   try {
     const added = await rpc("add_item", privateMode ? { p_name: name, p_store: null, p_private: true } : { p_name: name, p_store: null });
     if (added.status === "duplicate") {
@@ -604,6 +847,7 @@ async function addItem(name) {
     const where = added.private ? " (nur für dich)" : "";
     toast(`${added.name} hinzugefügt${where}`, item ? { label: "Supermarkt wählen", run: () => openItem(item) } : null);
   } catch (error) {
+    if (isNetworkError(error)) return addItemOffline(name);
     toast(error.message);
   } finally {
     input.focus();
@@ -632,20 +876,37 @@ $("#form-item").addEventListener("submit", async (e) => {
   e.preventDefault();
   const item = state.editingItem;
   $("#item-error").textContent = "";
+  const wantPrivate = $("#item-private").checked;
+  const edit = {
+    t: "update", id: item.id,
+    name: $("#item-name").value.trim(),
+    store: $("#item-store").value.trim() || null,
+    link: $("#item-link").value.trim() || null,
+  };
+  const offlineEdit = () => {
+    if (!edit.name) return ($("#item-error").textContent = "Der Name darf nicht leer sein.");
+    if (wantPrivate !== Boolean(item.private)) {
+      return ($("#item-error").textContent = "Privat/für alle umstellen geht nur mit Internet.");
+    }
+    queueOp(edit);
+    $("#dlg-item").close();
+    renderList();
+  };
+  if (queue.length || state.offline || state.fromCache || !navigator.onLine) return offlineEdit();
   try {
     await rpc("update_item", {
       p_item_id: item.id,
-      p_name: $("#item-name").value,
-      p_store: $("#item-store").value.trim() || null,
-      p_link: $("#item-link").value.trim() || null,
+      p_name: edit.name,
+      p_store: edit.store,
+      p_link: edit.link,
     });
-    const wantPrivate = $("#item-private").checked;
     if (wantPrivate !== Boolean(item.private)) {
       await rpc("set_item_private", { p_item_id: item.id, p_private: wantPrivate });
     }
     $("#dlg-item").close();
     refresh();
   } catch (error) {
+    if (isNetworkError(error)) return offlineEdit();
     $("#item-error").textContent = error.message; // Dialog bleibt offen zum Ausbessern
   }
 });
@@ -907,6 +1168,7 @@ function openSettings() {
   $("#settings-code").textContent = state.family.code;
   $("#settings-members").textContent = state.members.join(", ");
   renderMemoryChips();
+  renderStoreChips();
   $("#dlg-settings").showModal();
 }
 $("#form-family-name").addEventListener("submit", async (e) => {
@@ -920,6 +1182,38 @@ $("#form-family-name").addEventListener("submit", async (e) => {
     toast(error.message);
   }
 });
+
+function renderStoreChips() {
+  const box = $("#store-list-chips");
+  if (!state.stores.length) {
+    box.replaceChildren(el("span", { class: "small muted" }, "Noch keine."));
+    return;
+  }
+  box.replaceChildren(
+    ...state.stores.map((name) =>
+      el(
+        "button",
+        {
+          class: "chip",
+          type: "button",
+          "aria-label": `${name} aus den Supermärkten löschen`,
+          onclick: async () => {
+            if (!confirm(`„${name}“ aus den gespeicherten Supermärkten löschen? Einträge auf der Liste behalten ihren Supermarkt.`)) return;
+            try {
+              await rpc("delete_store", { p_name: name });
+              state.stores = state.stores.filter((s) => s !== name);
+              renderStoreChips();
+              refresh();
+            } catch (error) {
+              toast(error.message);
+            }
+          },
+        },
+        name,
+      ),
+    ),
+  );
+}
 
 function renderMemoryChips() {
   const box = $("#memory-chips");
@@ -961,8 +1255,8 @@ document.addEventListener("click", async (e) => {
   if (action === "delete-item") {
     const item = state.editingItem;
     $("#dlg-item").close();
-    await rpc("delete_item", { p_item_id: item.id }).catch((err) => toast(err.message));
-    refresh();
+    queueOp({ t: "delete", id: item.id });
+    renderList();
   }
   if (action === "copy-code") {
     try {
@@ -984,6 +1278,8 @@ db?.auth.onAuthStateChange((event) => {
 boot();
   }
   if (action === "logout") {
+    if (queue.length && !confirm("Es gibt noch Änderungen, die nicht übertragen wurden. Trotzdem abmelden? Sie gehen dann verloren.")) return;
+    clearOfflineData();
     await db.auth.signOut().catch(() => {});
     state.me = null;
     document.querySelectorAll("dialog[open]").forEach((d) => d.close());

@@ -378,6 +378,20 @@ begin
 end;
 $$;
 
+-- Gespeicherten Supermarkt aus der Auswahl löschen. Einträge auf der Liste behalten
+-- ihren Supermarkt, er wird nur nicht mehr vorgeschlagen.
+create or replace function public.delete_store(p_name text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  fid uuid := public.require_family();
+  k text := public.name_key(p_name);
+begin
+  delete from public.stores where family_id = fid and name_key = k;
+  update public.memory set last_store = null
+   where family_id = fid and public.name_key(last_store) = k;
+end;
+$$;
+
 -- Link prüfen: nur http(s), "www.beispiel.at" wird zu "https://www.beispiel.at".
 create or replace function public.clean_link(raw text)
 returns text language plpgsql immutable as $$
@@ -504,7 +518,7 @@ begin
   foreach fn in array array[
     'create_family(text)', 'join_family(text)', 'leave_family()',
     'add_item(text, text, boolean)', 'add_items(jsonb, boolean)',
-    'set_item_private(bigint, boolean)', 'set_item_store(bigint, text)', 'set_item_done(bigint, boolean)',
+    'set_item_private(bigint, boolean)', 'delete_store(text)', 'set_item_store(bigint, text)', 'set_item_done(bigint, boolean)',
     'delete_item(bigint)', 'clear_done()', 'delete_memory(bigint)', 'require_family()',
     'update_item(bigint, text, text, text)', 'rename_family(text)', 'clear_old_done()',
     'clean_link(text)'
