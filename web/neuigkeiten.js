@@ -4,6 +4,14 @@
 // Angezeigt wird alles, was neuer ist als das, was man zuletzt gesehen hat.
 export const NEUIGKEITEN = [
   {
+    version: 10,
+    datum: "29.12.2026",
+    punkte: [
+      "Kein lästiges Reinzoomen mehr beim Tippen in Fenstern.",
+      "Fühlt sich mehr wie eine App an: Fenster gleiten von unten herein, die Tastatur springt nicht mehr sofort auf, und ein Tipp daneben schließt das Fenster.",
+    ],
+  },
+  {
     version: 9,
     datum: "29.12.2026",
     punkte: [

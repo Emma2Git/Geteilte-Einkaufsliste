@@ -257,6 +257,23 @@ function show(view) {
 
 window.__appStarted = true;
 
+// Fenster öffnen sich wie in einer App: ohne dass sofort die Tastatur aufspringt,
+// und ein Tipp auf den abgedunkelten Bereich daneben schließt sie.
+const openModal = HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal = function () {
+  openModal.call(this);
+  if (document.activeElement?.matches?.("input, textarea")) document.activeElement.blur();
+  this.scrollTop = 0;
+};
+for (const dialog of document.querySelectorAll("dialog.sheet")) {
+  dialog.addEventListener("click", (e) => {
+    if (e.target !== dialog) return;
+    const r = dialog.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!inside) dialog.close();
+  });
+}
+
 // iPhone: Wenn die Tastatur aufgeht, wird der sichtbare Bereich kleiner. Offene
 // Fenster passen sich daran an, damit man alles erreicht und sieht, was man tippt.
 function fitDialogsToKeyboard() {
