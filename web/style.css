@@ -97,6 +97,11 @@ form > .primary, form > .secondary { width: 100%; margin-top: 0.25rem; }
 }
 
 .list { padding: 0 0.75rem; }
+.offline-note {
+  margin: 0 1rem 0.6rem; padding: 0.5rem 0.8rem; border-radius: 10px;
+  background: #fff4d6; color: #6b4e00; font-size: 0.85rem;
+}
+.item.pending .item-sub::after { content: " · wartet auf Internet"; }
 .sort-row { display: flex; justify-content: flex-end; padding: 0 1rem 0.5rem; }
 .sort-btn {
   font-size: 0.85rem; padding: 0.35rem 0.8rem; border-radius: 999px;
